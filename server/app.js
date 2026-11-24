@@ -14,7 +14,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export function createApp({
   db,
   secureCookies = process.env.NODE_ENV === 'production',
-  trustProxy = process.env.TRUST_PROXY,
+  // Proxies confiáveis para X-Forwarded-For/-Proto (IP real do cliente e HTTPS): loopback e redes do Docker
+  trustProxy = process.env.TRUST_PROXY || 'loopback, 172.16.0.0/12',
   admins = adminSet(),
   signupsPerHour = 5,
 }) {

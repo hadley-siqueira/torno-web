@@ -13,7 +13,9 @@ export default function authRoutes({ db, sessions, limiter, signupLimiter, secur
   // usado para gastar o mesmo tempo quando o usuário não existe
   const dummyHash = hashPassword('dummy-password');
 
-  const startSession = (res, userId) => res.cookie(COOKIE, sessions.create(userId), cookieOptions(secureCookies));
+  // Cookie secure quando a conexão é HTTPS (direta ou pelo proxy, via X-Forwarded-Proto e trust proxy)
+  const startSession = (res, userId) =>
+    res.cookie(COOKIE, sessions.create(userId), cookieOptions(secureCookies || res.req.secure));
 
   r.post('/signup', (req, res) => {
     const b = req.body || {};

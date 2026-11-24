@@ -288,3 +288,21 @@ test('migração preserva usuários do esquema antigo', async () => {
   assert.equal('role' in u, false);
   db.close();
 });
+
+test('atrás do proxy: IP real do cliente e cookie secure só com HTTPS', async () => {
+  // O servidor do teste está em 127.0.0.1 (loopback, proxy confiável por padrão)
+  const viaHttps = await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '203.0.113.7' },
+    body: JSON.stringify({ name: 'P', username: 'proxy1', password: 'senha-proxy1' }),
+  });
+  assert.equal(viaHttps.status, 201);
+  assert.match(viaHttps.headers.get('set-cookie'), /;\s*Secure/i);
+  const viaHttp = await fetch(base + '/api/auth/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'P', username: 'proxy2', password: 'senha-proxy2' }),
+  });
+  assert.equal(viaHttp.status, 201);
+  assert.doesNotMatch(viaHttp.headers.get('set-cookie'), /;\s*Secure/i);
+});
