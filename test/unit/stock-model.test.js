@@ -27,7 +27,9 @@ test('torneamento externo reduz o diâmetro só onde a ferramenta passou', () =>
   const s = stock();
   sweep(s, T[1], [3, 20], [-30, 20]); // passe em Ø40 até Z-30
   near(s.diameterAt(-10), 40, 0.01);
-  near(s.diameterAt(-29.9), 40, 0.01);
+  near(s.diameterAt(-29.2), 40, 0.01, 'até Z-30 + raio de ponta');
+  // o raio de ponta (0,8) deixa um arredondamento no ressalto, como na máquina
+  near(s.diameterAt(-29.9), 2 * (20.8 - Math.sqrt(0.8 ** 2 - 0.7 ** 2)), 0.02, 'raio no ressalto');
   near(s.diameterAt(-40), 50, 0.01, 'à esquerda do passe');
   assert.equal(s.cut[s.index(-10)] & 1, 1, 'marcado como usinado');
 });

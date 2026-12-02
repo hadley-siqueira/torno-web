@@ -14,7 +14,8 @@
 // para (z, r) depende do tipo de usinagem (longitudinal/faceamento, externo/interno).
 
 import { GCodeAlarm, arcPolyline, cornerPoints } from './geometry.js';
-import { insertSpan } from './tools.js';
+import { insertSpan, noseOf } from './tools.js';
+import { compensatedPath, sideToward } from './tnrc.js';
 
 // ---------------------------------------------------------------- rótulos e parâmetros
 
@@ -215,6 +216,21 @@ function sampleProfile(pts, pad, rightOpen) {
   return { u0, n, v, iMin, iMax, U: (i) => u0 + i * DU, I: (u) => Math.max(0, Math.min(n - 1, Math.round((u - u0) / DU))) };
 }
 
+/**
+ * Desloca o perfil amostrado pelo vetor centro−ponta (cu, cv): onde o centro do arco da
+ * ponta pode passar (perfil dilatado por um círculo de raio r) vira onde a ponta P passa.
+ */
+function shiftGrid(grid, [cu, cv]) {
+  const { n, v } = grid;
+  const s = Math.round(cu / DU);
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const j = Math.max(0, Math.min(n - 1, i + s));
+    out[i] = v[j] - cv;
+  }
+  return { ...grid, v: out, iMin: Math.max(0, grid.iMin - s), iMax: Math.min(n - 1, grid.iMax - s) };
+}
+
 /** Sobremetal: FU ao longo de u, FV ao longo de v e FAL paralelo ao contorno (círculo). */
 function dilate(grid, FU, FV, FAL) {
   const { n, v } = grid;
@@ -348,9 +364,14 @@ export function cycle95(args, ctx) {
 
   const { pts, warnings } = resolveContour(p.NPP, ctx);
   const uv = pts.map(map.toUV);
-  const pad = FU + FAL + 1;
+  // raio de ponta: o ciclo liga a compensação sozinho (como no 802D sl). Em (u, v) a
+  // ferramenta fica sempre do lado +v, então o centro do arco está a (cu, r) da ponta P.
+  const nose = noseOf(ctx.tool);
+  const cUV = nose && map.toUV(nose.c);
+  const pad = FU + FAL + 1 + (nose ? nose.r + Math.abs(cUV[0]) : 0);
   const exact = sampleProfile(uv, pad, true);
-  const grid = stage === 'finish' ? exact : dilate(exact, FU, FV, FAL);
+  let grid = stage === 'finish' ? exact : dilate(exact, FU, FV, FAL);
+  if (nose) grid = shiftGrid(dilate(grid, 0, 0, nose.r), cUV);
   const { v: dil, iMin, iMax, U, I, n } = grid;
 
   let vTop = -Infinity;
@@ -426,6 +447,14 @@ export function cycle95(args, ctx) {
   if (stage !== 'rough') {
     let path = uv;
     if (path[0][0] < path[path.length - 1][0]) path = [...path].reverse(); // do lado aberto para dentro
+    if (nose) {
+      try {
+        path = compensatedPath(path, { r: nose.r, c: cUV }, sideToward(path, [0, 1]));
+      } catch (err) {
+        if (err instanceof GCodeAlarm) err.line = undefined; // aponta para a linha do ciclo
+        throw err;
+      }
+    }
     // manual: ponto inicial do ciclo eixo a eixo, depois o início do contorno com os dois eixos
     if (mv.pos[1] < vSafe) mv.rapid([mv.pos[0], vSafe]);
     mv.rapid([uStart, vSafe], path[0]);

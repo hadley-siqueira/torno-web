@@ -91,7 +91,7 @@ G0 X150 Z100
 
 ; ========== ACABAMENTO DO PERFIL COMPLETO (T3) ==========
 G96 S260 LIMS=3500 M3
-G0 X25 Z1
+G0 G42 X25 Z1             ; liga a compensacao do raio da ponta (G42: ferramenta a direita do contorno)
 G1 X30 Z-1.5 F0.1         ; chanfro 1,5 x 45
 G1 Z-20
 G1 X36                    ; face do colar
@@ -103,7 +103,7 @@ G1 X54
 G1 X56 Z-59               ; chanfro 1 x 45
 G1 Z-75
 G1 X61
-G0 X150 Z100
+G40 G0 X150 Z100          ; desliga a compensacao no afastamento
 
 ; ========== CANAL DE SAIDA DA ROSCA 4 x D27 (T5) ==========
 T5 D1
@@ -167,9 +167,9 @@ G0 X150 Z100
 ; ========== CHANFRO DE ENTRADA DO FURO (T4) ==========
 T4 D1
 G96 S150 LIMS=2000 M3
-G0 X20 Z1
+G0 G41 X20 Z1              ; G41: por dentro, a ferramenta fica a esquerda do contorno
 G1 X16 Z-1 F0.1           ; chanfro 1 x 45
-G1 X14
+G40 G1 X14                 ; desliga a compensacao
 G0 Z5
 G0 X150 Z100
 

@@ -39,7 +39,7 @@ G0 X150 Z100
 ; ---------- ACABAMENTO ----------
 T3 D1
 G96 S260 LIMS=3500 M3
-G0 X26 Z1
+G0 G42 X26 Z1         ; liga a compensacao do raio da ponta (G42: ferramenta a direita do contorno)
 G1 X30 Z-1 F0.1       ; chanfro 1x45
 G1 Z-27
 G2 X36 Z-30 CR=3      ; raio de concordancia R3
@@ -47,7 +47,7 @@ G1 X42
 G1 X44 Z-31           ; chanfro
 G1 Z-55
 G1 X50
-G0 X150 Z100
+G40 G0 X150 Z100      ; desliga a compensacao no afastamento
 
 ; ---------- CANAL E CORTE ----------
 T5 D1

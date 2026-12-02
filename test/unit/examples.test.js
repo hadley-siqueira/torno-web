@@ -25,7 +25,9 @@ const DIMENSIONS = {
   '01_basico.mpf': ({ stock }) => {
     assert.equal(stock.hasMaterialAt(0.5), false, 'faceado em Z0');
     near(stock.diameterAt(-10), 40, 'D40');
-    near(stock.diameterAt(-21.5), 43, 'cone de D40 a D46');
+    // sem G42 o chanfro de 45° sai maior: o raio de ponta 0,8 desloca a reta de
+    // 2 × 0,8 × (1 − tan 22,5°) ≈ 0,94 no diâmetro (o 02 em diante usa G42)
+    near(stock.diameterAt(-21.5), 43 + 1.6 * (1 - Math.tan(Math.PI / 8)), 'cone de D40 a D46 sem compensação', 0.02);
     near(stock.diameterAt(-30), 44, 'D44');
     near(stock.diameterAt(-45), 50, 'bruto');
   },

@@ -45,7 +45,7 @@ G0 X150 Z100
 ; ========== ACABAMENTO EXTERNO (T3) ==========
 T3 D1
 G96 S250 LIMS=3000 M3
-G0 X25 Z1
+G0 G42 X25 Z1             ; liga a compensacao do raio da ponta (G42: ferramenta a direita do contorno)
 G1 X30 Z-1.5 F0.1         ; chanfro 1,5 x 45
 G1 Z-25
 G1 X38
@@ -54,7 +54,7 @@ G1 Z-36
 G1 X46 Z-44               ; cone
 G1 Z-55
 G1 X51
-G0 X150 Z100
+G40 G0 X150 Z100          ; desliga a compensacao no afastamento
 
 ; ========== CANAL DE SAIDA DA ROSCA 5 x D26,5 (T5) ==========
 T5 D1
@@ -131,10 +131,10 @@ G0 X150 Z100
 ; diametro do furo para M20x1,5: 20 - 1,0825 x 1,5 = 18,38
 T4 D1
 G96 S150 LIMS=2000 M3
-G0 X22.4 Z1
+G0 G41 X22.4 Z1            ; G41: por dentro, a ferramenta fica a esquerda do contorno
 G1 X18.4 Z-1 F0.1         ; chanfro de entrada
 G1 Z-22
-G1 X16                    ; recua para o centro antes de sair
+G40 G1 X16                ; recua para o centro antes de sair (desliga a compensacao)
 G0 Z4
 G0 X150 Z100
 

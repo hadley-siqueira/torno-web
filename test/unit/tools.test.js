@@ -2,20 +2,32 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TOOL_TYPES, TURRET_DEFAULT, TURRET_PRESETS, TOOL_SLOTS, buildTurret, sanitizeTurret, lowerBoundary, upperBoundary, insertSpan, getTool,
-  withEdge,
+  withEdge, roundTip,
 } from '../../shared/tools.js';
+
+const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg}: esperado ${b}, obtido ${a}`);
 
 test('catálogo: nomes PT/EN, tipo válido e geometria coerente', () => {
   for (const [id, t] of Object.entries(TOOL_TYPES)) {
     assert.ok(t.name.pt && t.name.en && t.detail.pt && t.detail.en, `${id}: textos`);
     assert.ok(['external', 'internal', 'axial'].includes(t.kind), `${id}: kind`);
     assert.ok(t.insert.length >= 3, `${id}: polígono`);
-    // a ponta programada é o ponto de referência (0,0)
-    assert.ok(t.insert.some(([z, x]) => z === 0 && x === 0), `${id}: ponta em (0,0)`);
-    if (t.kind === 'external') assert.equal(lowerBoundary(t.insert, insertSpan(t.insert)[0] < 0 ? 0 : 0), 0, `${id}: ponta é o ponto mais baixo`);
+    // a ponta programada é o ponto de referência (0,0): na ponta viva é um vértice; com raio
+    // de ponta é a "ponta teórica", onde as tangentes em Z e em X ao arco se cruzam
+    const [zMin, zMax] = insertSpan(t.insert);
+    const ext = t.kind === 'external';
+    if (t.nose && id !== 'button_8') {
+      const { r, c } = t.nose;
+      assert.ok(Math.abs(Math.abs(c[0]) - r) < 1e-9 && Math.abs(Math.abs(c[1]) - r) < 1e-9, `${id}: centro do raio a (±r, ±r) de P`);
+      const xs = t.insert.map(([, x]) => x);
+      if (ext) near(Math.min(...xs), 0, 1e-9, `${id}: o arco toca X0`);
+      else near(Math.max(...xs), 0, 1e-9, `${id}: o arco toca X0`);
+      near(c[0] > 0 ? zMin : zMax, 0, 1e-9, `${id}: o arco toca Z0`);
+    } else if (!t.nose) assert.ok(t.insert.some(([z, x]) => z === 0 && x === 0), `${id}: ponta em (0,0)`);
+    if (ext) assert.ok(Math.abs(lowerBoundary(t.insert, t.nose ? t.nose.c[0] : 0)) < 1e-9, `${id}: ponta é o ponto mais baixo`);
     if (t.kind === 'internal') {
       assert.ok(Array.isArray(t.cutZone), `${id}: zona de corte`);
-      assert.equal(upperBoundary(t.insert, 0), 0, `${id}: ponta é o ponto mais alto`);
+      assert.ok(Math.abs(upperBoundary(t.insert, t.nose ? t.nose.c[0] : 0)) < 1e-9, `${id}: ponta é o ponto mais alto`);
     }
     if (t.kind === 'axial') {
       for (const dz of [5, 20]) assert.ok(Math.abs(upperBoundary(t.insert, dz) + lowerBoundary(t.insert, dz)) < 1e-9, `${id}: broca simétrica`);
@@ -58,4 +70,12 @@ test('bedame: D1 = canto esquerdo e D2 = canto direito, no SinuTrain e na máqui
     assert.deepEqual(insertSpan(withEdge(b, 2).insert), [-3, 0], 'D2: canto direito');
   }
   assert.equal(sanitizeTurret({ 2: 'groove_3_lab' })[2], 'groove_3', 'configuração salva em 2026-11-18');
+});
+
+test('raio de ponta: arco tangente às arestas, centro a (r, r) da ponta teórica', () => {
+  const { insert, nose } = roundTip([[0, 0], [10, 0], [10, 10], [0, 10]], 0.5); // canto de 90°
+  assert.deepEqual(nose, { r: 0.5, c: [0.5, 0.5] });
+  near(lowerBoundary(insert, 0.5), 0, 1e-9, 'fundo do arco em X0');
+  near(lowerBoundary(insert, 0.5 - 0.5 * Math.SQRT1_2), 0.5 - 0.5 * Math.SQRT1_2, 5e-3, 'meio do arco (corda)');
+  near(lowerBoundary(insert, 3), 0, 1e-9, 'aresta de baixo continua em X0');
 });

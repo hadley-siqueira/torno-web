@@ -13,9 +13,9 @@ O planejamento geral está em [PLANO.md](PLANO.md).
 | **Ciclos que faltam** (CYCLE94/96/98, CYCLE81–83; G71/G70/G72/G75/G76/G92 Fanuc). Já existem CYCLE93, CYCLE95 e CYCLE97 | O bloco é ignorado com aviso | Expandir cada ciclo em movimentos no interpretador (`shared/cycles.js`) |
 | **Detalhes dos ciclos sem confirmação** (ver PLANO > Decisões e Suposições; o resto foi conferido nos manuais da Siemens): no CYCLE95, uma profundidade única para o contorno todo e `DT`/`DAM` sem efeito; o CYCLE93 já está todo confirmado | A peça sai com as cotas certas; o caminho da ferramenta pode diferir do da máquina | Conferir com o manual do 802D sl e com programas do professor |
 | **CYCLE93 na face** (VARI 2/4/6/8) | Alarme: o modelo da peça é um perfil r(z), não guarda um canal na face | Modelo com face própria |
-| **CYCLE95**: sem compensação de raio da ponta; DT/DAM (quebra-cavaco) ignorados; contorno precisa ser uma "função" (sem voltar sobre si mesmo) | Raios e cones sem o erro do raio da ponta | G41/G42 |
+| **CYCLE95**: DT/DAM (quebra-cavaco) ignorados; contorno precisa ser uma "função" (sem voltar sobre si mesmo) | — | — |
 | **Sem subprogramas, parâmetros `R`, `GOTOF`/`GOTOB`, `IF`, `REPEAT`** | Bloco ignorado com aviso | Necessário para os ciclos (contorno em subprograma). Implementar avaliador de expressões e pilha de chamadas |
-| **G41/G42 ignorados** (sem compensação de raio da ponta) | Cones e raios saem com o perfil da ponta viva, sem o erro típico de quem esquece o G42 | Modelar raio de ponta na ferramenta e deslocar a trajetória (offset de contorno) |
+| **G41/G42**: compensação só no plano do torno, com aproximação e afastamento em reta (sem `NORM`/`KONT`, `DISC`, `G450`/`G451`); onde o contorno é mais apertado que o raio, a ponta simplesmente não entra (sem alarme de gargalo) | Programas comuns de curso funcionam | Alarmes do comando para contorno impossível |
 | **G54–G57 sem deslocamento real** | O zero da peça é sempre a face; esquecer o G54 não causa erro | Coordenadas de máquina + tabela de origens; ver Etapa 0 do PLANO |
 | **Sem corretores de ferramenta** (`D` só escolhe o corte do bedame: D1 esquerdo, D2 direito) | Não dá para treinar preset nem correção de desgaste | Tabela de ferramentas com geometria/desgaste X/Z por posição |
 | **Chanfro/arredondamento** (`CHF=`, `CHR=`, `RND=`, `RNDM=`) só entre duas retas G1 (junto de arco o canto fica vivo); `FRC=`/`FRCM=` ignorados; `ANG=` só numa reta com um eixo (X ou Z) | Esses casos rodam sem o chanfro/raio, **com aviso** | Canto entre reta e arco; avanço próprio do chanfro |
@@ -31,7 +31,7 @@ O planejamento geral está em [PLANO.md](PLANO.md).
 |---|---|---|
 | **Hélice da rosca só na imagem** | O filete aparece na malha 3D e no corte da vista lateral, mas medidas e réguas usam o fundo do filete (Ø do núcleo); a peça que cai no corte aparece lisa até parar (a "Peça pronta" mostra o filete) | Modelo de remoção por ângulo |
 | **Um único raio interno por posição Z** | Canal interno "atrás" de um ressalto, ou um anel fino que sobra sob a pastilha, não é representado; até 1 mm sob a pastilha interna vira cavaco | Trocar o perfil por uma lista de intervalos [rᵢ, rₑ] por posição Z |
-| **Ponta viva** (sem raio de ponta) | Cantos internos ficam vivos | Junto com G41/G42 |
+| **Raio de ponta fixo por ferramenta** (0,8 nos desbastes, 0,4 nos acabamentos e na barra; bedames, roscas e brocas com ponta viva) | Não dá para trocar o raio na tela | Tabela de ferramentas editável (PLANO, Etapa 6) |
 | **Furação só em X0** | Broca fora do centro gera alarme (correto para torno sem ferramenta acionada) | — |
 | **Peça é sólido de revolução** | Sem fresamento, eixo C ou ferramentas acionadas | Fora do escopo atual |
 | Resolução do perfil: passo de 0,05 mm (até 2000 amostras) | Detalhes menores que isso somem; uma face fica entre duas amostras (as réguas arredondam a posição a 0,05 mm). Diâmetros saem exatos (a ponta é varrida de forma exata entre os passos) | Aumentar amostras se for preciso (custo de desempenho) |

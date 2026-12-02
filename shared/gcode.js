@@ -9,7 +9,8 @@
 //  - Pontos dos eventos: [z, r, t, rpm], t = tempo acumulado (s) dentro do evento.
 //  - Mensagens saem como { code, params }; o texto vem de shared/i18n.js (PT/EN).
 
-import { getTool, withEdge, findToolByName, DEFAULT_TURRET } from './tools.js';
+import { getTool, withEdge, findToolByName, noseOf, DEFAULT_TURRET } from './tools.js';
+import { offsetPath } from './tnrc.js';
 import { GCodeAlarm, arcPolyline, cornerPoints, fmt } from './geometry.js';
 import { CYCLES, CYCLE_NPARAMS, findLabels, parseCallArgs, stripLabel } from './cycles.js';
 
@@ -36,7 +37,7 @@ const CONTOUR_WORDS = new Set(['ANG', 'FRC', 'FRCM']);
 // Chanfro/arredondamento no fim de uma reta G1, executados junto com a reta seguinte
 const CORNER_WORDS = ['CHR', 'CHF', 'RND'];
 
-const IGNORED_G = new Set([9, 17, 18, 19, 40, 53, 54, 55, 56, 57, 59, 60, 64, 80, 500]);
+const IGNORED_G = new Set([9, 17, 18, 19, 53, 54, 55, 56, 57, 59, 60, 64, 80, 500]);
 
 export function parseProgram(text, options = {}) {
   const opt = { ...DEFAULTS, ...options, home: { ...DEFAULTS.home, ...(options.home || {}) } };
@@ -58,6 +59,7 @@ export function parseProgram(text, options = {}) {
     tool: getTool(opt.defaultTool, opt.turret) ? opt.defaultTool : Number(Object.keys(opt.turret)[0] || 1),
     D: 1, // corretor (corte) da ferramenta
     coolant: false,
+    tnrc: 0, // G41/G42 ativo (mostrador)
     rndm: 0, // RNDM=: arredondamento modal de todos os cantos entre retas G1 (0 = desligado)
   };
   let workpiece = null;
@@ -121,11 +123,12 @@ export function parseProgram(text, options = {}) {
     coolant: st.coolant,
     motion: st.motion,
     abs: st.abs,
+    tnrc: st.tnrc, // 41/42 com a compensação do raio da ponta ligada, 0 desligada
   });
 
-  const push = (ev) => {
+  const pushRaw = (ev) => {
     if (events.length >= opt.maxEvents) throw new GCodeAlarm('E_TOO_LONG');
-    ev.state = snapshot();
+    ev.state ??= snapshot();
     events.push(ev);
     stats.totalTime += ev.duration || 0;
     if (ev.pts) {
@@ -138,9 +141,94 @@ export function parseProgram(text, options = {}) {
     }
   };
 
+  // ---- Compensação do raio da ponta (G41/G42) ----
+  // Com a compensação ligada, os movimentos ficam guardados até o G40 (ou algo que pare o
+  // movimento): o caminho da ponta depende do elemento seguinte (cantos). O primeiro
+  // movimento é a aproximação e o do bloco com G40 é o afastamento, como no 802D sl.
+  // comp: { side (+1 = G42, −1 = G41), nose, entries: [{ move, line, kind, poly, st } | { ev }], retractNext }
+  let comp = null;
+
+  const push = (ev) => {
+    if (comp?.entries.length) {
+      if (ev.type === 'state') {
+        ev.state = snapshot();
+        comp.entries.push({ ev });
+        return;
+      }
+      flushComp('W_TNRC_NO_G40', ev.line);
+    }
+    pushRaw(ev);
+  };
+
+  const motionEvent = (line, kind, poly, thread = null) => {
+    if (comp && kind !== 'thread') {
+      comp.entries.push({ move: true, line, kind, poly: poly.map((p) => p.slice()), st: { ...st } });
+      return;
+    }
+    if (comp) flushComp('W_TNRC_NO_G40', line);
+    motionRaw(line, kind, poly, thread);
+  };
+
+  // Executa o que estava guardado com a compensação: aproximação, contorno compensado e,
+  // com `retract`, o afastamento (último movimento) até o ponto programado
+  const flushComp = (code, line, retract = false) => {
+    const c = comp;
+    comp = null;
+    if (!c) return;
+    const moves = c.entries.filter((e) => e.move);
+    if (code && moves.length) warn(moves[moves.length - 1].line, code, { line: (line ?? moves[moves.length - 1].line) + 1 });
+    const approach = moves.length > 1 || (moves.length && !retract) ? moves[0] : null;
+    const back = retract && moves.length > 1 ? moves[moves.length - 1] : null;
+    const contour = moves.filter((m) => m !== approach && m !== back);
+    const out = new Map(); // movimento → polilinha compensada
+    if (contour.length) {
+      const V = [contour[0].poly[0]];
+      for (const m of contour) {
+        m.a = V.length - 1;
+        V.push(...m.poly.slice(1));
+        m.e = V.length - 1;
+      }
+      const { pts, tag } = offsetPath(V, c.nose.r, c.side);
+      const P = pts.map(([z, r]) => [z - c.nose.c[0], r - c.nose.c[1]]);
+      const first = (k) => {
+        const i = tag.findIndex((t) => t >= k);
+        return i < 0 ? P.length - 1 : i;
+      };
+      for (const m of contour) out.set(m, P.slice(m.a === 0 ? 0 : first(m.a), first(m.e) + 1));
+      if (approach) out.set(approach, [approach.poly[0], P[0]]);
+      if (back) out.set(back, [P[P.length - 1], back.poly[back.poly.length - 1]]);
+    } else if (approach && back) {
+      // aproximação e afastamento sem contorno no meio: nada a compensar
+      out.set(approach, approach.poly);
+      out.set(back, back.poly);
+    }
+    const now = { ...st };
+    try {
+      for (const e of c.entries) {
+        if (!e.move) {
+          pushRaw(e.ev);
+          continue;
+        }
+        Object.assign(st, e.st);
+        try {
+          motionRaw(e.line, e.kind, out.get(e) || e.poly);
+        } catch (err) {
+          if (err instanceof GCodeAlarm && err.line === undefined) err.line = e.line;
+          throw err;
+        }
+      }
+    } catch (err) {
+      if (!(err instanceof GCodeAlarm)) throw err;
+      alarm = { line: err.line ?? line, code: err.code, params: err.params };
+    } finally {
+      Object.assign(st, now);
+      st.tnrc = 0;
+    }
+  };
+
   // Gera um evento de movimento a partir de uma polilinha [[z, r], ...]
   // thread (rosca): { lead, phase, zRef } – a malha 3D desenha a hélice com isso
-  const motionEvent = (line, kind, poly, thread = null) => {
+  const motionRaw = (line, kind, poly, thread = null) => {
     let len = 0;
     for (let i = 1; i < poly.length; i++) len += Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]);
     if (len < 1e-9) return;
@@ -278,6 +366,7 @@ export function parseProgram(text, options = {}) {
       stats.blocks++;
       try {
         flushPending('W_CORNER_NO_NEXT', li);
+        if (comp) flushComp('W_TNRC_NO_G40', li);
         if (!st.spindle) throw new GCodeAlarm('E_SPINDLE_STOPPED');
         if (cy[1] === 'CYCLE97' && st.css) warn(li, 'W_THREAD_CSS');
         const args = parseCallArgs(nc.slice(nc.indexOf('(') + 1, nc.lastIndexOf(')')), cy[1]);
@@ -435,6 +524,7 @@ export function parseProgram(text, options = {}) {
       // ---- Funções G ----
       let dwell = false;
       let home = false;
+      let tnrcCmd = null;
       let motion = null;
       for (const code of g) {
         switch (code) {
@@ -471,8 +561,8 @@ export function parseProgram(text, options = {}) {
             }
             break;
           case 28: home = true; break;
-          case 41: case 42:
-            warn(li, 'W_TNRC'); break;
+          case 40: case 41: case 42:
+            tnrcCmd = code; break;
           case 58:
             // na escola, G58 = zero na face esquerda: o bruto precisa estar do lado positivo
             if (opt.stockFaceZ !== null && opt.stockFaceZ <= 10 && !warnedG58) {
@@ -530,6 +620,23 @@ export function parseProgram(text, options = {}) {
       }
 
       if (st.css && st.spindle && st.Vc <= 0) warn(li, 'W_CSS_NO_S');
+
+      // ---- G41/G42/G40 (depois da troca de ferramenta: o raio é o da ferramenta ativa) ----
+      if (tnrcCmd === 41 || tnrcCmd === 42) {
+        const side = tnrcCmd === 42 ? 1 : -1;
+        if (comp && comp.side !== side) flushComp(null, li);
+        if (!comp) {
+          const tool = withEdge(getTool(st.tool, opt.turret), st.D);
+          const nose = noseOf(tool);
+          if (nose) {
+            comp = { side, nose, entries: [], retractNext: false };
+            st.tnrc = tnrcCmd;
+          }
+          else warn(li, 'W_TNRC_NO_RADIUS', { t: st.tool });
+        }
+      } else if (tnrcCmd === 40 && comp) comp.retractNext = true;
+      if (tnrcCmd === 40) st.tnrc = 0;
+      const movesBefore = comp ? comp.entries.filter((e) => e.move).length : 0;
 
       // ---- Espera ----
       if (dwell) {
@@ -607,6 +714,10 @@ export function parseProgram(text, options = {}) {
         }
       }
 
+      // G40: o movimento deste bloco (ou do próximo, se este não tiver) é o afastamento
+      if (comp?.retractNext && comp.entries.filter((e) => e.move).length > movesBefore) flushComp(null, li, true);
+      if (alarm) break;
+
       // ---- M depois do movimento ----
       for (const code of m) {
         if (code === 5) {
@@ -633,6 +744,7 @@ export function parseProgram(text, options = {}) {
   }
 
   if (!alarm && pending) flushPending('W_CORNER_NO_NEXT', lines.length - 1);
+  if (!alarm && comp) flushComp('W_TNRC_NO_G40', lines.length - 1);
   if (alarm) push({ line: alarm.line, type: 'alarm', duration: 0, code: alarm.code, params: alarm.params });
   else if (!ended) warn(lines.length - 1, 'W_NO_END');
 

@@ -28,6 +28,73 @@ function rhombus(len, angA, angB) {
   return [[0, 0], B, [A[0] + B[0], A[1] + B[1]], A];
 }
 
+/**
+ * Raio de ponta: troca o vértice da ponta (insert[0], na origem) por um arco de raio r
+ * tangente às duas arestas e move a origem para a "ponta teórica" P (o canto do quadrado
+ * que envolve o arco com lados paralelos a Z e X), como no comando: assim retas em Z e
+ * faces em X saem na medida, e cones e raios desviam (o que o G41/G42 corrige).
+ * Devolve { insert, nose: { r, c }, dz }; c = centro do arco relativo a P.
+ */
+export function roundTip(insert, r, keepBody = false) {
+  const [V, B] = [insert[0], insert[1]];
+  const A = insert[insert.length - 1];
+  const unit = (p) => {
+    const l = Math.hypot(p[0] - V[0], p[1] - V[1]);
+    return [(p[0] - V[0]) / l, (p[1] - V[1]) / l];
+  };
+  const u = unit(A);
+  const w = unit(B);
+  const half = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1]))) / 2;
+  const bl = Math.hypot(u[0] + w[0], u[1] + w[1]);
+  const b = [(u[0] + w[0]) / bl, (u[1] + w[1]) / bl]; // bissetriz, para dentro da pastilha
+  const d = r / Math.sin(half);
+  const t = r / Math.tan(half);
+  const C = [V[0] + b[0] * d, V[1] + b[1] * d];
+  const P = [C[0] - Math.sign(b[0]) * r, C[1] - Math.sign(b[1]) * r];
+  // arco de TA (aresta para A) a TB (aresta para B) passando pela ponta (direção −b)
+  const TA = [V[0] + u[0] * t, V[1] + u[1] * t];
+  const TB = [V[0] + w[0] * t, V[1] + w[1] * t];
+  const a0 = Math.atan2(TA[1] - C[1], TA[0] - C[0]);
+  const a1 = Math.atan2(TB[1] - C[1], TB[0] - C[0]);
+  const mid = Math.atan2(-b[1], -b[0]);
+  // sentido que passa pela ponta
+  const norm = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const ccw = norm(mid - a0) <= norm(a1 - a0);
+  const sweepA = ccw ? norm(a1 - a0) : -norm(a0 - a1);
+  const n = Math.max(4, Math.ceil(Math.abs(sweepA) / (Math.PI / 18)));
+  const fracs = Array.from({ length: n + 1 }, (_, k) => k / n);
+  // os pontos que tocam as tangentes paralelas a Z e X (eles definem P) entram exatos
+  for (const ax of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+    const f = (sweepA > 0 ? norm(ax - a0) : norm(a0 - ax)) / Math.abs(sweepA);
+    if (f > 1e-6 && f < 1 - 1e-6) fracs.push(f);
+  }
+  fracs.sort((x, y) => x - y);
+  const arc = fracs.map((f) => {
+    const a = a0 + sweepA * f;
+    return [C[0] + r * Math.cos(a), C[1] + r * Math.sin(a)];
+  });
+  const shift = ([z, x]) => [z - P[0], x - P[1]];
+  // keepBody (barras internas): o resto da pastilha e o corpo da barra ficam na mesma altura
+  // em X (só a ponta muda), para a folga da barra no furo continuar a mesma
+  const body = keepBody ? ([z, x]) => [z - P[0], x] : shift;
+  return {
+    insert: [...arc.map(shift), ...insert.slice(1).map(body)],
+    nose: { r, c: [C[0] - P[0], C[1] - P[1]] },
+    dz: -P[0], // deslocamento em Z aplicado à pastilha (o suporte e a cutZone acompanham)
+  };
+}
+
+/** Ferramenta com raio de ponta (r em mm): pastilha arredondada e { nose }. */
+function withNose(r, def) {
+  const { insert, nose, dz } = roundTip(def.insert, r, def.kind === 'internal');
+  const out = { ...def, insert, nose };
+  if (def.cutZone) out.cutZone = [def.cutZone[0] + dz, def.cutZone[1] + dz];
+  return out;
+}
+
+/** Raio de ponta da ferramenta para a compensação G41/G42: { r, c } ou null. */
+export const noseOf = (tool) => (tool?.nose?.r > 0 ? tool.nose : null);
+
 // Broca: ponta de 118°, corpo de diâmetro d
 function drill(d, len) {
   const r = d / 2;
@@ -36,7 +103,7 @@ function drill(d, len) {
 }
 
 export const TOOL_TYPES = {
-  ext_rough_80: {
+  ext_rough_80: withNose(0.8, {
     kind: 'external',
     stName: 'ROUGHING_T80 A',
     name: { pt: 'Desbaste externo 80°', en: 'External roughing 80°' },
@@ -45,8 +112,8 @@ export const TOOL_TYPES = {
     insert: rhombus(12, 85, 5),
     holder: { z0: 3, z1: 23, x0: 9, x1: 70 },
     feed: [0.1, 0.6],
-  },
-  ext_finish_55: {
+  }),
+  ext_finish_55: withNose(0.4, {
     kind: 'external',
     name: { pt: 'Acabamento externo 55°', en: 'External finishing 55°' },
     detail: { pt: 'Pastilha DNMG, suporte 93°', en: 'DNMG insert, 93° holder' },
@@ -54,8 +121,8 @@ export const TOOL_TYPES = {
     insert: rhombus(13, 87, 32),
     holder: { z0: 4, z1: 22, x0: 14, x1: 70 },
     feed: [0.03, 0.35],
-  },
-  ext_finish_35: {
+  }),
+  ext_finish_35: withNose(0.4, {
     kind: 'external',
     stName: 'FINISHING_T35 A',
     name: { pt: 'Acabamento externo 35°', en: 'External finishing 35°' },
@@ -64,7 +131,7 @@ export const TOOL_TYPES = {
     insert: rhombus(14, 87, 52),
     holder: { z0: 4, z1: 22, x0: 18, x1: 70 },
     feed: [0.03, 0.35],
-  },
+  }),
   groove_3: {
     kind: 'external',
     stName: 'PLUNGE_CUTTER_3 A',
@@ -87,7 +154,7 @@ export const TOOL_TYPES = {
   },
   // Acabamento 35° "invertido": a pastilha aponta para a placa e o suporte fica à
   // esquerda da ponta; corta puxando para +Z (rebaixos e perfis voltados para a placa)
-  ext_finish_35_r: {
+  ext_finish_35_r: withNose(0.4, {
     kind: 'external',
     stName: 'FINISHING_T35_R',
     name: { pt: 'Acabamento externo 35° (invertido)', en: 'External finishing 35° (reversed)' },
@@ -96,7 +163,7 @@ export const TOOL_TYPES = {
     insert: rhombus(14, 93, 128),
     holder: { z0: -22, z1: -4, x0: 18, x1: 70 },
     feed: [0.03, 0.35],
-  },
+  }),
   // Bedame 3 mm com lâmina mais longa (alcança o centro para cortar a peça)
   parting_3: {
     kind: 'external',
@@ -123,6 +190,7 @@ export const TOOL_TYPES = {
     }),
     holder: { z0: -5, z1: 15, x0: 7, x1: 70 },
     feed: [0.05, 0.5],
+    nose: { r: 4, c: [0, 4] }, // a pastilha inteira é o "raio de ponta"
   },
   center_drill: {
     kind: 'axial',
@@ -152,7 +220,7 @@ export const TOOL_TYPES = {
     holder: { z0: 45, z1: 70, x0: -14, x1: 14 },
     feed: [0.02, 0.15],
   },
-  int_rough_80: {
+  int_rough_80: withNose(0.8, {
     kind: 'internal',
     stName: 'ROUGHING_T80 I',
     name: { pt: 'Desbaste interno 80°', en: 'Internal roughing 80°' },
@@ -162,8 +230,8 @@ export const TOOL_TYPES = {
     cutZone: [0, 5],
     holder: { z0: 60, z1: 85, x0: -16, x1: 10 },
     feed: [0.08, 0.4],
-  },
-  int_finish_35: {
+  }),
+  int_finish_35: withNose(0.4, {
     kind: 'internal',
     stName: 'FINISHING_T35 I',
     name: { pt: 'Acabamento interno 35°', en: 'Internal finishing 35°' },
@@ -173,7 +241,7 @@ export const TOOL_TYPES = {
     cutZone: [0, 3],
     holder: { z0: 60, z1: 85, x0: -16, x1: 10 },
     feed: [0.03, 0.3],
-  },
+  }),
   groove_int_3: {
     kind: 'internal',
     stName: 'PLUNGE_CUTTER_3 I',
@@ -186,7 +254,7 @@ export const TOOL_TYPES = {
     feed: [0.01, 0.15],
     edges: { 2: { dz: -3, name: { pt: 'canto direito', en: 'right corner' } } },
   },
-  boring_bar: {
+  boring_bar: withNose(0.4, {
     kind: 'internal',
     name: { pt: 'Barra de mandrilar', en: 'Boring bar' },
     detail: { pt: 'Desbaste e acabamento interno; furo mínimo Ø14', en: 'Internal roughing and finishing; min. bore Ø14' },
@@ -195,7 +263,7 @@ export const TOOL_TYPES = {
     cutZone: [0, 3], // faixa dz da pastilha (o resto é o corpo da barra)
     holder: { z0: 60, z1: 85, x0: -16, x1: 10 },
     feed: [0.03, 0.35],
-  },
+  }),
   thread_int_60: {
     kind: 'internal',
     name: { pt: 'Rosca interna 60°', en: 'Internal threading 60°' },

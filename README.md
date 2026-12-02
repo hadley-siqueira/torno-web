@@ -119,6 +119,11 @@ API (todas exigem login, exceto cadastro e login; alterações só com JSON da m
   (tubo) — lida ao abrir o programa e no Cycle Start
 - Corretor `D`: no bedame, `D1` = canto esquerdo e `D2` = canto direito (como na máquina da escola e no SinuTrain)
 - `M3`/`M4`/`M5`, `M0`/`M1` (parada), `M2`/`M30`, `M8`/`M9`
+- **Raio de ponta e compensação `G41`/`G42`/`G40`:** as pastilhas têm raio de ponta (0,8 nos desbastes,
+  0,4 nos acabamentos e na barra), e o ponto programado é a ponta teórica, como no comando. Retas em Z e
+  faces em X saem na medida; cones, chanfros e raios saem um pouco fora sem `G42` (por fora) ou `G41`
+  (por dentro), como na máquina. O `CYCLE95` liga a compensação sozinho. Facear só até `X0` deixa um
+  pininho no centro: os exemplos vão até `X-1.6` (2 × o raio)
 - Convenções: X em diâmetro, Z=0 na face, G2 = horário com X para cima.
 
 Alarmes simulados: G0 dentro do material, ferramenta na peça com fuso parado,

@@ -875,7 +875,7 @@ function updateDRO() {
   setText('droTn', toolName(app.turret[sim.tool], app.lang));
   if (st) {
     setText('droG', st.motion === 33 ? 'G33' : `G${st.motion}`);
-    setText('droMode', `${st.abs ? 'G90' : 'G91'} ${st.feedPerRev ? 'G95' : 'G94'} ${st.css ? `G96 ${st.Vc}m/min` : 'G97'}`);
+    setText('droMode', `${st.abs ? 'G90' : 'G91'} ${st.feedPerRev ? 'G95' : 'G94'} ${st.css ? `G96 ${st.Vc}m/min` : 'G97'}${st.tnrc ? ` G${st.tnrc}` : ''}`);
   }
   setText('statusTime', `${fmtTime(sim.elapsed)} / ${fmtTime(ui.result?.stats.totalTime)}`);
 }

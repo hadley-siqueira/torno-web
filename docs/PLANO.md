@@ -174,7 +174,11 @@ Ciclos do **802D sl** (são estes que os alunos usam na máquina):
 - [x] **Torre configurável** (2026-11-11): catálogo de ferramentas, cada posição escolhida numa lista.
 - [x] **Exemplos de curso técnico** (2026-11-11): pino roscado M20, bucha, peça completa com as 8 ferramentas.
 - [ ] Fanuc (secundário): G71/G70, G75, G76/G92, G83, só se a pergunta 4 confirmar.
-- [ ] **Compensação de raio da ponta** G41/G42 (perfil correto em cones e raios).
+- [x] **Compensação de raio da ponta** G41/G42 (perfil correto em cones e raios). Feito 2026-12-01:
+      pastilhas com raio de ponta (0,8 desbaste, 0,4 acabamento e barra), ponto programado na ponta
+      teórica (tangentes em Z e X); G41/G42/G40 com aproximação e afastamento; o CYCLE95 compensa
+      sozinho (apostila: "a compensação do raio é ativada e desativada automaticamente pelo ciclo");
+      exemplos 02–07 com G42/G40 no acabamento (o 01 fica sem, como contraexemplo).
 - [ ] **Subprogramas e variáveis básicas:** subprogramas (`.SPF`, chamada por nome/`L`), parâmetros `R`.
       Rótulos e `GOTOF`/`GOTOB` já existem (2026-11-17), e o CYCLE95 já lê contorno de outro programa.
 - [x] **Vistas** (2026-11-11): 3D, Lateral (2D em corte), Face, Meio corte e Peça pronta, como no SINUMERIK Operate.
@@ -388,7 +392,7 @@ trabalhosa); D e E depois da resposta à pergunta 16.
 
 ### Limitações a aceitar
 
-- Sem raio de ponta e sem G41/G42 (ver LIMITACOES.md), os cantos saem vivos no desenho, como na simulação.
+- Com raio de ponta, os cantos internos saem com o raio da ferramenta no desenho, como na peça real.
 - Cotas de perfis muito inclinados podem ter erro de ~0,1 mm; usar os valores do programa corrige a
   maior parte.
 - A cotagem automática segue um padrão e não vai coincidir sempre com o jeito de cada professor cotar.
@@ -470,7 +474,7 @@ programas reais do curso rodarem; depois os ciclos, a correção para o professo
    2026-12-01** entre retas G1, também fora de ciclo) e
    reta por ângulo (`ANG=`; **feito 2026-11-17** para reta com um eixo) → zero peça na face esquerda (`G58`, Z positivo;
    **feito 2026-12-01**) → **CYCLE95** com rótulos
-   `"INICIO:FIM"` → **CYCLE97** + hélice visível (pedido "Roscas") → G41/G42.
+   `"INICIO:FIM"` → **CYCLE97** + hélice visível (pedido "Roscas") → G41/G42 (**feito 2026-12-01**: a Etapa 2 está completa).
 3. **Etapa 3 – avaliação:** correção por blocos contra o gabarito (pergunta 20), exercícios da apostila
    como exemplos/testes (pedir autorização), exercícios com enunciado, tabela de cotas.
 4. **Etapa 4 – infraestrutura** (antes de turmas reais): HTTPS, `NODE_ENV=production`, backup do banco;
@@ -640,3 +644,4 @@ Nenhuma bloqueia o trabalho atual; as suposições acima cobrem as lacunas.
 | 16 | ~~Conferência de medidas~~ **Respondida (2026-11-18):** conferem comprimentos e **diâmetros**; pode mostrar a peça em **desenho técnico (vistas)**. Falta só: quais instrumentos (paquímetro 0,02 ou 0,05 mm, micrômetro 0,01 mm)? | Define as resoluções do [plano de medição](#plano-de-medição-e-conferência-da-peça) |
 | 24 | **"Apostila":** o professor perguntou "que apostila? o manual?". Esclarecer que é o material de aula com os exercícios (CYCLE95, CYCLE97…) e de quem é a autoria, para pedir autorização de usar os exercícios | Exercícios como exemplos/testes |
 | 25 | **Bedame de 2 mm:** o professor usava um bedame de 2 mm (o do SinuTrain tem 3 mm). É o da máquina da escola? Os exercícios da apostila (ex.: corte em `Z-133` para peça de 130) foram feitos para 3 mm ou 2 mm? | Largura do bedame nas torres da apostila e de 8 posições; cotas Z de canais e cortes |
+| 27 | ~~Raio de ponta~~ **Respondida (2026-12-01):** os alunos usam **G41/G42 às vezes e às vezes o CYCLE95**; o raio **geralmente é 0,4**, às vezes 0,8. Mantido: 0,4 nos acabamentos e na barra, 0,8 nos desbastes (como o ROUGHING_T80 do SinuTrain); escolher o raio por ferramenta fica para a tabela de ferramentas editável (Etapa 6). Falta: avisar o pininho ao facear até `X0`? | Cones e raios dos programas manuais; aviso do pininho |

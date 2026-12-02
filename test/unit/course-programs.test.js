@@ -175,7 +175,10 @@ test('exercício 1 da apostila: corte com o bedame pelo canto esquerdo (D1) ou d
     const { result, parts } = runProgram(EX1(corte), { turret: APOSTILA });
     assert.equal(result.status, 'end', corte);
     assert.equal(parts.length, 1, corte);
-    near(partLength(parts[0]), 130, 0.15, `${corte}: comprimento`);
+    // faceamento até X0 com raio de ponta 0,8: sobra um pininho de ~0,6 mm no centro da face
+    // (como na máquina; os exemplos faceiam até X-1.6 = 2 × raio para não deixar)
+    near(partLength(parts[0]), 130.6, 0.15, `${corte}: comprimento com o pino`);
+    near(partDiameterAt(parts[0], 0.3).d, 0, 1.6, `${corte}: o pino é fino`);
     near(partDiameterAt(parts[0], -60).d, 48, 1e-3, `${corte}: Ø48`);
   }
   // com a torre padrão do TornoWeb (T2 = acabamento) o mesmo programa colide
