@@ -63,7 +63,7 @@ O planejamento geral está em [PLANO.md](PLANO.md).
   limite e arco de 3/4 na lateral) com a designação (M20, M20×1,5, M24×Ph4P2); rosca interna só aparece
   na metade em corte. A escolha da vista lateral é fixa (direita, à esquerda da frontal). Linhas
   ocultas não aparecem na vista frontal (convenção do meio corte); na peça maciça, só o contorno externo.
-- A torre é um bloco que acompanha a ferramenta ativa; não gira na troca e não mostra as outras ferramentas montadas.
+- A torre, por padrão, é um bloco que acompanha a ferramenta ativa. Com "Torre completa" (só na vista 3D) aparece o disco com todas as ferramentas e o giro na troca, mas é só aparência: as outras ferramentas não cortam nem colidem com a peça ou a placa, e a montagem é simplificada (externas na borda do disco, brocas e barras axiais na face).
 - A posição da torre (atrás, em cima, na frente) e o material do tarugo são só aparência: o corte, os tempos e as cotas não mudam com o material.
 - `CUTTER_8` (fresa do SinuTrain) só trabalha no centro, como broca de fundo plano: não há eixo C nem ferramenta acionada.
 - `FINISHING_T35_R` e `PLUNGE_CUTTER_3P` foram interpretados (acabamento invertido e bedame de lâmina longa); um bedame frontal (canal na face) não é representável no modelo de perfil.

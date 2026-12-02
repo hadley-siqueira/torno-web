@@ -14,6 +14,7 @@ export function sanitizeSettings(input = {}) {
   if (typeof input.showPath === 'boolean') out.showPath = input.showPath;
   if (typeof input.section === 'boolean') out.section = input.section;
   if (typeof input.rulers === 'boolean') out.rulers = input.rulers;
+  if (typeof input.fullTurret === 'boolean') out.fullTurret = input.fullTurret;
   if (Object.hasOwn(MATERIALS, input.material ?? '')) out.material = input.material;
   if (TURRET_SIDES.includes(input.turretSide)) out.turretSide = input.turretSide;
   const turret = sanitizeTurret(input.turret);

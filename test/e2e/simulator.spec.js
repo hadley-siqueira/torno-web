@@ -383,3 +383,26 @@ test('zero na face esquerda (G58): o exemplo 14 põe o bruto em ZA 52 e separa a
   await expect(page.locator('#messages')).not.toContainText('G58');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/ex14.png` });
 });
+
+test('torre completa: opção salva, disco na vista 3D e o programa roda até o fim com as trocas', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.check('#chkTurret');
+  await page.selectOption('#programSelect', 'ex:06_peca_completa.mpf');
+  await page.click('#btnOpen');
+  const shots = process.env.SHOT_DIR;
+  if (shots) {
+    // velocidade alta e fotos durante as trocas
+    await page.click('#btnStart');
+    for (let k = 0; k < 8; k++) {
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `${shots}/turret-${k}.png` });
+    }
+  }
+  await runToEnd(page);
+  await expect(status(page)).toHaveText('FIM');
+  expect(errors).toEqual([]);
+  // a opção fica salva
+  await page.reload();
+  await expect(page.locator('#chkTurret')).toBeChecked();
+});

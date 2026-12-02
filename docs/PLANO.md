@@ -182,6 +182,9 @@ Ciclos do **802D sl** (são estes que os alunos usam na máquina):
 - [ ] **Subprogramas e variáveis básicas:** subprogramas (`.SPF`, chamada por nome/`L`), parâmetros `R`.
       Rótulos e `GOTOF`/`GOTOB` já existem (2026-11-17), e o CYCLE95 já lê contorno de outro programa.
 - [x] **Vistas** (2026-11-11): 3D, Lateral (2D em corte), Face, Meio corte e Peça pronta, como no SINUMERIK Operate.
+- [x] **Torre completa** (2026-12-01, pedido de usuário): opção da vista 3D com o disco (eixo paralelo ao Z,
+      como a torre de 8 posições da escola) e todas as ferramentas; gira durante a troca (1,5 s do
+      programa). Só visual; colisão das outras ferramentas fica para depois.
 - [ ] **Vistas que faltam:** duas janelas, medição na vista e ampliação por região.
 - [ ] **Editor melhor:** destaque de sintaxe, erros marcados enquanto digita e ajuda ao passar o mouse sobre G/M.
 - [x] **Formulários de ciclo** (2026-11-18, pedido do professor: "não consegui ver como parametriza os

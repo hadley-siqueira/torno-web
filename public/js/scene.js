@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Stock } from './stock.js';
+import { FullTurret } from './turret3d.js';
 import { DEFAULT_TURRET } from '/shared/tools.js';
 import { JAW_LENGTH } from '/shared/stock-model.js';
 import { materialOf, DEFAULT_MATERIAL, DEFAULT_TURRET_SIDE } from '/shared/appearance.js';
@@ -215,6 +216,11 @@ export class LatheScene {
     turret.position.set(12, 90, -2);
     this.turretBox = turret;
     this.toolGroup.add(turret);
+    // torre completa (opção da vista 3D): o disco com todas as ferramentas
+    this.fullTurret = new FullTurret(this.holderMat);
+    this.fullTurret.group.visible = false;
+    this.toolGroup.add(this.fullTurret.group);
+    this.fullTurretOn = false;
     this.setTurret(DEFAULT_TURRET);
   }
 
@@ -246,21 +252,44 @@ export class LatheScene {
       this.toolGroup.add(g);
       this.toolMeshes[t.id] = g;
     }
-    if (this.toolId) this.setTool(this.toolId);
+    this.fullTurret.build(turret);
+    if (this.toolId) this.setTool(this.toolId, this.edgeDz || 0);
     this.invalidate();
   }
 
-  /** Mostra a ferramenta da posição id; edgeDz desloca a ferramenta quando o corretor D usa outro corte. */
-  setTool(id, edgeDz = 0) {
-    for (const [k, g] of Object.entries(this.toolMeshes)) {
-      g.visible = Number(k) === id;
-      g.position.x = Number(k) === id ? edgeDz : 0;
-    }
+  /**
+   * Mostra a ferramenta da posição id; edgeDz desloca a ferramenta quando o corretor D usa
+   * outro corte. animate: na torre completa, o disco gira até ela (progresso em setTurretProgress).
+   */
+  setTool(id, edgeDz = 0, animate = false) {
+    for (const [k, g] of Object.entries(this.toolMeshes)) g.position.x = Number(k) === id ? edgeDz : 0;
     this.toolId = id;
+    this.edgeDz = edgeDz;
     // a torre fica sobre o suporte da ferramenta ativa
     const h = this.toolMeshes[id]?.userData.holder;
     if (h) this.turretBox.position.set((h.z0 + h.z1) / 2 + edgeDz, h.x1 + 15, -2);
+    this.fullTurret.setActive(id, edgeDz, animate);
+    this.updateTurretView();
+  }
+
+  /** Torre completa (disco com todas as ferramentas, só na vista 3D) ou só a ferramenta ativa. */
+  setFullTurret(on) {
+    this.fullTurretOn = !!on;
+    if (this.view === 'iso' && this.stock) this.frameView('iso');
+    this.updateTurretView();
+  }
+
+  updateTurretView() {
+    const full = this.fullTurretOn && this.view === 'iso';
+    this.fullTurret.group.visible = full;
+    this.turretBox.visible = !full;
+    for (const [k, g] of Object.entries(this.toolMeshes)) g.visible = !full && Number(k) === this.toolId;
     this.invalidate();
+  }
+
+  /** Progresso (0…1) do giro da torre durante a troca de ferramenta. */
+  setTurretProgress(p) {
+    if (this.fullTurret.setProgress(p) && this.fullTurret.group.visible) this.invalidate();
   }
 
   setToolPos(z, r) {
@@ -270,6 +299,7 @@ export class LatheScene {
 
   setToolAlarm(on) {
     for (const g of Object.values(this.toolMeshes)) g.userData.insertMat.emissive.setHex(on ? 0xaa0000 : 0x000000);
+    this.fullTurret.setAlarm(on);
     this.invalidate();
   }
 
@@ -592,7 +622,9 @@ export class LatheScene {
       // 3D: o operador olha de frente (+Z), um pouco de cima; com a torre traseira a
       // câmera sobe mais para a ferramenta não ficar escondida atrás da peça
       const target = this.finished ? new THREE.Vector3(cz, 0, 0) : new THREE.Vector3(cz + 20, 0, 0).addScaledVector(planeUp, 20);
-      const dist = this.finished ? Math.max(len, rMax * 2) * 2.4 : Math.max(len + 100, rMax * 4 + 120) * 1.45;
+      // com a torre completa a câmera se afasta um pouco para o disco caber
+      const far = this.fullTurretOn && !this.finished ? 1.35 : 1;
+      const dist = this.finished ? Math.max(len, rMax * 2) * 2.4 : Math.max(len + 100, rMax * 4 + 120) * 1.45 * far;
       const elev = !this.finished && this.turretSide === 'rear' ? 0.85 : 0.4;
       this.camera.up.set(0, 1, 0);
       this.camera.position.copy(target).addScaledVector(new THREE.Vector3(0.35, elev, 1).normalize(), dist);
@@ -601,6 +633,7 @@ export class LatheScene {
     this.camera.updateProjectionMatrix();
     this.controls.update();
     this.applySection();
+    if (this.fullTurret) this.updateTurretView();
     this.invalidate();
   }
 

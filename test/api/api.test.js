@@ -127,6 +127,10 @@ test('configurações: só chaves e valores válidos', async () => {
   assert.deepEqual(r2.body, { lang: 'en', rulers: false, stock: { diameter: 50, length: 60, faceZ: 1, bore: 20, clamp: 30 } });
   const r3 = await c('PUT', '/api/settings', { stock: { diameter: 30, length: 60, faceZ: 1, bore: 40, clamp: 500 } });
   assert.deepEqual(r3.body, { lang: 'en', rulers: false, stock: { diameter: 30, length: 60, faceZ: 1 } });
+  // torre completa (opção da vista 3D): booleano
+  const r4 = await c('PUT', '/api/settings', { fullTurret: true });
+  assert.equal(r4.body.fullTurret, true);
+  assert.equal((await c('PUT', '/api/settings', { fullTurret: 'sim' })).body.fullTurret, true, 'valor inválido não muda');
   // torre: tipos válidos, posição vazia permitida, tipo desconhecido volta ao padrão
   const tr = await c('PUT', '/api/settings', { turret: { 1: 'ext_finish_55', 2: '', 3: 'xxx' } });
   assert.equal(tr.body.turret[1], 'ext_finish_55');

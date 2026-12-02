@@ -188,6 +188,7 @@ Sistema → "Usar aceleração gráfica quando disponível") e reinicie-o; se co
 | **Lateral** | Vista 2D em corte (perfil da peça, com furos), como a "Side view" / "Half cut view" |
 | **Face** | Olhando a peça pelo eixo, como a "Face view" |
 | **Meio corte** | Corta a peça ao meio no 3D para ver o interior |
+| **Torre completa** | Na vista 3D, mostra o disco da torre com todas as ferramentas montadas (8 posições, ou 16 com o magazine do SinuTrain) e o giro durante a troca de ferramenta. Só aparência: o corte e as colisões usam a ferramenta ativa |
 | **Peça pronta** | Só a peça fabricada, sem máquina; abre sozinha quando a peça é separada no corte |
 | **Desenho** | Desenho técnico da peça pronta numa folha A4 deitada: vista frontal em meio corte (peça maciça em vista completa), vista lateral direita no 1º diedro (ABNT), roscas na representação convencional da norma (com a designação, ex.: M20×1,5) e carimbo (programa, aluno, turma, data, escala, material, bruto). **Cotas automáticas** medidas na peça simulada: diâmetros, comprimentos em cadeia (com total) ou em paralelo a partir da face direita, profundidades de furo, chanfros, raios e ângulos de cone. "Imprimir / PDF" abre a impressão do navegador ("Salvar como PDF"); "Baixar SVG" salva o desenho editável |
 

@@ -69,7 +69,7 @@ const sim = new Simulator({
     },
     toolChange: (id, ev) => {
       ui.edgeDz = sim.currentTool?.edgeDz ?? 0;
-      scene.setTool(id, ui.edgeDz);
+      scene.setTool(id, ui.edgeDz, true); // torre completa: gira durante a troca
       msgCode(ev, 'info', ev.line);
     },
     pause: (ev) => msgCode(ev, 'info', ev.line),
@@ -911,6 +911,9 @@ function frame(now) {
     else sim.advance(dt * ui.speed);
     scene.setToolPos(sim.pos.z, sim.pos.r);
     if (sim.events.length) scene.setProgress(sim.idx, sim.k);
+    // giro da torre: a fração já passada da troca de ferramenta (1 fora dela)
+    const cur = sim.events[sim.idx];
+    scene.setTurretProgress(cur?.type === 'toolchange' && cur.duration ? sim.t / cur.duration : 1);
     if (sim.chipAcc > 0 && !ui.turbo) {
       scene.spawnChips(sim.pos.z, sim.pos.r, Math.min(12, 1 + Math.floor(sim.chipAcc * 3)));
     }
@@ -1012,6 +1015,10 @@ $('chkRulers').onchange = (e) => {
   saveSettings({ rulers: e.target.checked });
 };
 for (const id of ['stockD', 'stockDi', 'stockT', 'stockB', 'stockF']) $(id).addEventListener('input', updateStockInfo);
+$('chkTurret').onchange = (e) => {
+  scene.setFullTurret(e.target.checked);
+  saveSettings({ fullTurret: e.target.checked });
+};
 $('chkSection').onchange = (e) => {
   scene.setSection(e.target.checked);
   saveSettings({ section: e.target.checked });
@@ -1067,6 +1074,8 @@ for (const id of ['drawingStudent', 'drawingTurma']) {
   $('chkSection').checked = s.section ?? false;
   scene.setShowPath($('chkPath').checked);
   scene.setSection($('chkSection').checked);
+  $('chkTurret').checked = s.fullTurret ?? false;
+  scene.setFullTurret($('chkTurret').checked);
   $('chkRulers').checked = s.rulers ?? true;
   rulers.setEnabled($('chkRulers').checked);
   setLang(LANGS.includes(s.lang) ? s.lang : app.lang);
