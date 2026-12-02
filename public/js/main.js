@@ -10,6 +10,7 @@ import { MATERIALS, DEFAULT_MATERIAL, TURRET_SIDES, DEFAULT_TURRET_SIDE, materia
 import { sanitizeSetup, setupFromExample, sameSetup, turretPresetName } from '/shared/setup.js';
 import { Simulator } from '/shared/simulator.js';
 import { initCycleDialog } from './cycle-dialog.js';
+import { drawingSheet } from '/shared/drawing.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEEDS = [0.5, 1, 2, 5, 10, 20, 50, 100, 200];
@@ -155,6 +156,7 @@ function setLang(lang) {
   if (scene.renderer) updateGlInfo();
   updateStockInfo();
   cycleDlg?.rerender();
+  if ($('dlgDrawing').open) renderDrawing();
   rulers.draw();
 }
 
@@ -699,6 +701,78 @@ function showFinished(on) {
   if (on) msgKey('S_FINISHED', {}, 'info');
 }
 
+// ---------------------------------------------------------------- desenho técnico
+// Peça desenhada: a última separada no corte ou, sem corte, a que está na placa
+const drawingPart = () => sim.parts.at(-1) || sim.stock;
+
+function drawingMeta() {
+  const st = app.stock;
+  const mat = materialOf(app.material).name;
+  return {
+    program: app.doc.name || '',
+    student: $('drawingStudent').value.trim(),
+    turma: $('drawingTurma').value.trim(),
+    date: new Date().toLocaleDateString(app.lang === 'pt' ? 'pt-BR' : 'en-GB'),
+    material: mat[app.lang] || mat.pt,
+    stock: st ? `Ø${fmtNum(st.diameter)}${st.bore ? `/${fmtNum(st.bore)}` : ''} × ${fmtNum(st.length + (st.clamp ?? 25))}` : '',
+  };
+}
+
+function renderDrawing() {
+  const sheet = drawingSheet(drawingPart(), drawingMeta(), tr);
+  ui.drawing = sheet;
+  $('drawingPreview').innerHTML = sheet ? sheet.svg : '';
+  return sheet;
+}
+
+function openDrawing() {
+  if (!$('drawingStudent').value) $('drawingStudent').value = store.get('drawingStudent') ?? app.user?.name ?? '';
+  if (!$('drawingTurma').value) $('drawingTurma').value = store.get('drawingTurma') ?? '';
+  if (!renderDrawing()) return msgKey('S_DRAWING_EMPTY', {}, 'warn');
+  $('dlgDrawing').showModal();
+}
+
+const drawingFileName = () => (app.doc.name || tr('drawing_title')).replace(/[\\/:*?"<>|]+/g, '_');
+
+// Impressão só da folha (A4 deitada, sem margem do navegador) num iframe escondido;
+// "Salvar como PDF" na janela de impressão gera o arquivo
+function printDrawing() {
+  const sheet = renderDrawing();
+  if (!sheet) return;
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  doc.open();
+  doc.write(
+    '<!doctype html><html><head><meta charset="utf-8"><title></title>' +
+      '<style>@page{size:A4 landscape;margin:0}html,body{margin:0}svg{display:block;width:297mm;height:210mm}</style>' +
+      `</head><body>${sheet.svg}</body></html>`
+  );
+  doc.close();
+  doc.title = drawingFileName();
+  const title = document.title;
+  document.title = doc.title; // o Chrome sugere o nome do PDF pelo título
+  const done = () => {
+    document.title = title;
+    setTimeout(() => frame.remove(), 1000);
+  };
+  frame.contentWindow.addEventListener('afterprint', done, { once: true });
+  frame.contentWindow.focus();
+  frame.contentWindow.print();
+}
+
+function downloadDrawingSvg() {
+  const sheet = renderDrawing();
+  if (!sheet) return;
+  const url = URL.createObjectURL(new Blob([sheet.svg], { type: 'image/svg+xml' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${drawingFileName()}.svg`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function setView(view) {
   scene.frameView(view);
   document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === scene.view));
@@ -940,6 +1014,16 @@ $('chkSection').onchange = (e) => {
 };
 document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
 $('btnFinished').onclick = () => showFinished(!scene.finished);
+$('btnDrawing').onclick = openDrawing;
+$('drawingClose').onclick = () => $('dlgDrawing').close();
+$('drawingPrint').onclick = printDrawing;
+$('drawingSvg').onclick = downloadDrawingSvg;
+for (const id of ['drawingStudent', 'drawingTurma']) {
+  $(id).addEventListener('input', (e) => {
+    store.set(id, e.target.value);
+    renderDrawing();
+  });
+}
 
 // ---------------------------------------------------------------- início
 (async function init() {

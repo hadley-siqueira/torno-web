@@ -52,6 +52,11 @@ O planejamento geral está em [PLANO.md](PLANO.md).
   SINUMERIK Operate: duas janelas lado a lado, espaço de máquina, registro simultâneo com a máquina,
   ampliação por região. A medição na vista é feita pelas réguas da vista Lateral (Z, Ø externo/interno
   e distância entre dois pontos); ainda não há tabela de cotas nem medição de ângulos e raios.
+- **Desenho técnico** (`shared/drawing.js`): ainda **sem cotas**. O contorno vem da peça simulada
+  (amostras a cada ~0,05 mm), simplificado em retas: arcos viram vários segmentos curtos (sem raio
+  identificado) e as medidas herdam a resolução da simulação. A rosca aparece pelo fundo do filete,
+  sem a convenção da norma. A escolha da vista lateral é fixa (direita, à esquerda da frontal). Linhas
+  ocultas não aparecem na vista frontal (convenção do meio corte); na peça maciça, só o contorno externo.
 - A torre é um bloco que acompanha a ferramenta ativa; não gira na troca e não mostra as outras ferramentas montadas.
 - A posição da torre (atrás, em cima, na frente) e o material do tarugo são só aparência: o corte, os tempos e as cotas não mudam com o material.
 - `CUTTER_8` (fresa do SinuTrain) só trabalha no centro, como broca de fundo plano: não há eixo C nem ferramenta acionada.

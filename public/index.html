@@ -98,6 +98,7 @@
           <button data-view="side" class="btn sm" data-i18n="views_side" data-i18n-title="views_side_help"></button>
           <button data-view="face" class="btn sm" data-i18n="views_face" data-i18n-title="views_face_help"></button>
           <button id="btnFinished" class="btn sm" data-i18n="finished_part" data-i18n-title="finished_part_help"></button>
+          <button id="btnDrawing" class="btn sm" data-i18n="drawing" data-i18n-title="drawing_help"></button>
           <label class="chk"><input type="checkbox" id="chkPath" checked /> <span data-i18n="show_path"></span></label>
           <label class="chk"><input type="checkbox" id="chkSection" /> <span data-i18n="half_section"></span></label>
           <label class="chk" data-i18n-title="rulers_help"><input type="checkbox" id="chkRulers" checked /> <span data-i18n="rulers"></span></label>
@@ -184,6 +185,21 @@
         <button type="button" class="btn" id="cycleCancel" data-i18n="cancel"></button>
         <button type="button" class="btn primary" id="cycleInsert"></button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Desenho técnico da peça pronta (shared/drawing.js); o PDF é a impressão do navegador -->
+  <dialog id="dlgDrawing" class="card setup-dlg wide drawing-dlg">
+    <div class="dlg-head"><h2 data-i18n="drawing_title"></h2><button type="button" class="btn sm" id="drawingClose" data-i18n="close"></button></div>
+    <p class="muted dlg-note" data-i18n="drawing_note_ui"></p>
+    <div class="drawing-fields">
+      <label><span data-i18n="dw_student"></span><input id="drawingStudent" maxlength="60" /></label>
+      <label><span data-i18n="dw_class"></span><input id="drawingTurma" maxlength="40" /></label>
+    </div>
+    <div class="drawing-preview" id="drawingPreview"></div>
+    <div class="row-end">
+      <button type="button" class="btn" id="drawingSvg" data-i18n="drawing_svg"></button>
+      <button type="button" class="btn primary" id="drawingPrint" data-i18n="drawing_print" data-i18n-title="drawing_print_help"></button>
     </div>
   </dialog>
 

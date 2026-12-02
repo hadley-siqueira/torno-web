@@ -300,3 +300,16 @@ dialog.setup-dlg.wide { width: min(980px, calc(100vw - 32px)); }
 .cycle-preview { font: 14px/1.4 var(--mono); background: #151b21; border: 1px solid var(--line); border-radius: 4px; padding: 8px; overflow-x: auto; white-space: pre; min-height: 1.4em; }
 .cycle-problems { color: var(--err); font-size: 13px; min-height: 1em; }
 @media (max-width: 700px) { .cycle-fields { grid-template-columns: 1fr; } .setup-bar { grid-template-columns: 1fr 1fr auto; } }
+
+/* Desenho técnico (folha A4 deitada) */
+.drawing-fields { display: flex; gap: 12px; margin-bottom: 10px; }
+.drawing-fields label { display: grid; gap: 4px; flex: 1; font-size: 13px; }
+.drawing-preview {
+  background: #fff; border: 1px solid var(--line); aspect-ratio: 297 / 210;
+  width: min(100%, calc((100vh - 280px) * 297 / 210)); margin: 0 auto 12px;
+}
+.drawing-preview svg { display: block; width: 100%; height: 100%; }
+.drawing-fields input {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 4px; padding: 5px 8px; font: inherit;
+}

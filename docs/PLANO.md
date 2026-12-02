@@ -355,7 +355,11 @@ para o aluno ver no papel o que o programa dele produziu.
 
 ### Fases
 
-- [ ] **Fase A – Contorno técnico 2D:** vista frontal com **meio corte** (metade de cima em vista,
+- [x] **Fase A – Contorno técnico 2D** (2026-12-01, pedido de usuário: "vistas cotadas e PDF"; `shared/drawing.js`).
+      Feito: meio corte com hachura (peça maciça em vista completa), linha de centro, arestas; contorno
+      simplificado em retas a partir da peça simulada. **Falta:** casar com retas e arcos do programa
+      (cotas exatas, raios). Texto original:
+- **Fase A – Contorno técnico 2D:** vista frontal com **meio corte** (metade de cima em vista,
       metade de baixo cortada e hachurada, mostrando o furo), linha de centro (traço-ponto), arestas
       visíveis e ocultas; contorno convertido em retas e arcos e ajustado às coordenadas do programa.
 - [ ] **Fase B – Reconhecimento dos elementos:** diâmetros de cada degrau, comprimentos e faces;
@@ -366,7 +370,10 @@ para o aluno ver no papel o que o programa dele produziu.
       referência; opção do professor entre **cotas em paralelo** (todas da mesma face) e **em cadeia**;
       ângulos, raios e roscas; cotas distribuídas em "andares" para não se sobreporem. Começar com um
       estilo simples e fixo e refinar.
-- [ ] **Fase D – Folha de desenho:** vista frontal + vista lateral (círculos) no **1º diedro (ABNT)**,
+- [x] **Fase D – Folha de desenho** (2026-12-01): A4 deitada, vista frontal + vista lateral direita
+      (à esquerda, 1º diedro), escala normalizada automática (10:1 a 1:20), carimbo com aluno e turma
+      digitados na janela, PDF pela impressão do navegador e download do SVG. Texto original:
+- **Fase D – Folha de desenho:** vista frontal + vista lateral (círculos) no **1º diedro (ABNT)**,
       carimbo/legenda (aluno, turma, programa, escala, data), exportar **PDF/SVG** e imprimir.
 - [ ] **Fase E – Uso didático** (= fase 3 do plano de medição): o professor cadastra o desenho
       esperado; o simulador gera o desenho da peça do aluno e **destaca as cotas diferentes**

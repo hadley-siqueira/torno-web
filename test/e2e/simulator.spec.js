@@ -222,6 +222,27 @@ test('vistas Lateral/Face e "Peça pronta" ao fim do corte', async ({ page }) =>
   await expect(page.locator('#btnFinished')).not.toHaveClass(/on/);
 });
 
+test('desenho técnico da peça pronta: folha A4, carimbo e download do SVG', async ({ page }) => {
+  await page.selectOption('#programSelect', 'ex:05_bucha.mpf');
+  await page.click('#btnOpen');
+  await runToEnd(page);
+  await page.click('#btnDrawing');
+  const dlg = page.locator('#dlgDrawing');
+  await expect(dlg).toBeVisible();
+  const svg = dlg.locator('#drawingPreview svg');
+  await expect(svg).toHaveAttribute('viewBox', '0 0 297 210');
+  await expect(svg.locator('.hatch')).toHaveCount(1); // bucha: meio corte com hachura
+  await expect(svg).toContainText('05_bucha.mpf');
+  await expect(svg).toContainText('2:1');
+  // nome no carimbo atualiza a folha
+  await page.fill('#drawingTurma', 'Mecânica 3A');
+  await expect(svg).toContainText('Mecânica 3A');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#drawingSvg')]);
+  expect(download.suggestedFilename()).toBe('05_bucha.mpf.svg');
+  await page.click('#drawingClose');
+  await expect(dlg).toBeHidden();
+});
+
 test('etiqueta mostra quem desenha o 3D (placa de vídeo ou software)', async ({ page }) => {
   // nos testes o WebGL é por software (SwiftShader): etiqueta laranja e aviso nas mensagens
   await expect(page.locator('#glKind')).toHaveText('Software (CPU)');

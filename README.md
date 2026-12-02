@@ -89,6 +89,7 @@ o servidor cuida de login, sessões, banco de dados e programas dos alunos.
 | Aparência | `shared/appearance.js` | Materiais do tarugo e posições da torre (só estética) |
 | Idiomas | `shared/i18n.js` | Textos PT/EN da interface e das mensagens |
 | Medição | `shared/measure.js` | Faces do perfil e passo das réguas (testado no Node) |
+| Desenho técnico | `shared/drawing.js` | Contorno da peça pronta e folha A4 em SVG (vistas, hachura, carimbo) |
 | Réguas | `public/js/rulers.js` | Réguas graduadas e leitura de medidas na vista Lateral |
 | Peça 3D | `public/js/stock.js` | Malha de revolução e vista em corte a partir do modelo da peça |
 | Cena 3D | `public/js/scene.js` | Placa, ferramenta, trajetória, cavacos, vista em corte |
@@ -181,6 +182,7 @@ Sistema → "Usar aceleração gráfica quando disponível") e reinicie-o; se co
 | **Face** | Olhando a peça pelo eixo, como a "Face view" |
 | **Meio corte** | Corta a peça ao meio no 3D para ver o interior |
 | **Peça pronta** | Só a peça fabricada, sem máquina; abre sozinha quando a peça é separada no corte |
+| **Desenho** | Desenho técnico da peça pronta numa folha A4 deitada: vista frontal em meio corte (peça maciça em vista completa), vista lateral direita no 1º diedro (ABNT) e carimbo (programa, aluno, turma, data, escala, material, bruto). "Imprimir / PDF" abre a impressão do navegador ("Salvar como PDF"); "Baixar SVG" salva o desenho editável. Ainda sem cotas |
 
 **Réguas** (vista Lateral, opção "Réguas"): régua Z embaixo da peça e régua X em diâmetro ao lado da
 face. Passe o mouse sobre a peça para ler Z, Ø externo e Ø interno (a leitura gruda nas faces);
