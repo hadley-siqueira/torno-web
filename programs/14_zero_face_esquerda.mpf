@@ -1,0 +1,42 @@
+; Pino escalonado com o zero peca na face ESQUERDA (G58), como nos exercicios finais do curso:
+; a peca vai de Z0 (lado da placa, onde o bedame corta) ate Z50 (face direita), Z positivo para a direita
+; Desenho: D20 x 12 na ponta, D28 ate Z22, D36 ate Z0. Chanfros 1x45 nas bordas, R2 no pe do D20
+; Bruto pelo WORKPIECE: D40 x 110, 80 mm fora das castanhas, face do bruto em Z52 (ZA = 50 + 2 de sobremetal)
+; Material: steel
+; Torre: sinutrain
+; T3 (acabamento 35) faceia e faz o contorno; T5 D2 (bedame, canto direito) corta a peca em Z0
+N10 G18 G58 G71 G90 G96
+N20 WORKPIECE(,,,"CYLINDER",0,52,110,80,40)
+N30 G0 X200 Z200
+N40 T3 D1
+N50 S250 LIMS=2500 M4
+; ---- faceamento em 2 passes ate a face direita (Z50) ----
+N60 G0 X42 Z51
+N70 G1 X-1.6 F0.15
+N80 Z52
+N90 G0 X42
+N100 Z50
+N110 G1 X-1.6
+N120 Z52
+; ---- contorno com CYCLE95 (desbaste e acabamento, VARI=9) ----
+N130 G0 X42 Z52
+N140 CYCLE95("INICIO:FIM",1.5,0.09,0.9,0,0.2,0.05,0.1,9,,0,2)
+N150 G0 X200 Z200
+; ---- corte da peca em Z0: com D2 o canto direito do bedame fica na face esquerda da peca ----
+N160 T5 D2
+N170 S120 M4
+N180 G0 X42 Z0
+N190 G1 X0 F0.08
+N200 G0 X45
+N210 X200 Z200
+N220 M2
+INICIO:
+N230 G1 X0 Z50
+N240 X20 CHR=1
+N250 Z38 RND=2
+N260 X28 CHR=1
+N270 Z22
+N280 X36 CHR=1
+N290 Z-3
+FIM:
+N300 M2

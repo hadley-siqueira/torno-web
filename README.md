@@ -125,8 +125,9 @@ Alarmes simulados: G0 dentro do material, ferramenta na peça com fuso parado,
 colisão com a placa, F ausente, arco inválido, ferramenta inexistente, erro de sintaxe.
 
 Avisos didáticos (não param o programa): avanço fora da faixa usual da ferramenta (ex.: `F0.02` no
-desbaste), broca andando em avanço fora do centro, e `CHF=`/`CHR=`/`RND=` ainda não executados fora do
-contorno de ciclo. `ANG=` numa reta com um só eixo (ex.: `X78 ANG=225`) já é executado: o comando calcula o outro.
+desbaste), broca andando em avanço fora do centro, e chanfro/raio que não pôde ser feito (junto de arco ou
+sem outra reta G1 em seguida). `CHF=`/`CHR=`/`RND=`/`RNDM=` entre duas retas G1 são executados em qualquer
+parte do programa, e `ANG=` numa reta com um só eixo (ex.: `X78 ANG=225`) também: o comando calcula o outro.
 
 Torre/magazine **configurável** (painel "Torre" no simulador, 16 posições): cada posição recebe uma
 ferramenta do catálogo ou fica vazia. O padrão (usado nos exemplos) é o **magazine do SinuTrain**:
@@ -158,7 +159,8 @@ Exemplos em `programs/`: 01 básico, 02 eixo escalonado, 03 ponta esférica (Fan
 05 bucha (furação e mandrilamento), 06 peça completa, 07 eixo perfilado (gola côncava). Com ciclos:
 08 eixo com CYCLE95/93/97, 09 bucha com CYCLE95 interno e rosca interna, 10 flange com CYCLE95 de
 faceamento, 11 três tipos de canal (CYCLE93), 12 rebaixo no contorno e rosca de 2 entradas, 13 eixo com
-cone de 25°, raios e chanfros (gabarito de avaliação revisado: CYCLE95 e chanfro de trás com `ANG=`).
+cone de 25°, raios e chanfros (gabarito de avaliação revisado: CYCLE95 e chanfro de trás com `ANG=`),
+14 pino com o zero peça na face esquerda (`G58`, Z positivo, como nos exercícios finais do curso).
 
 **Configuração salva com o programa:** a peça bruta, o material e as ferramentas da torre ficam
 salvos junto com cada programa (e com a entrega na turma). Cada exemplo traz a sua no cabeçalho
@@ -182,7 +184,7 @@ Sistema → "Usar aceleração gráfica quando disponível") e reinicie-o; se co
 | **Face** | Olhando a peça pelo eixo, como a "Face view" |
 | **Meio corte** | Corta a peça ao meio no 3D para ver o interior |
 | **Peça pronta** | Só a peça fabricada, sem máquina; abre sozinha quando a peça é separada no corte |
-| **Desenho** | Desenho técnico da peça pronta numa folha A4 deitada: vista frontal em meio corte (peça maciça em vista completa), vista lateral direita no 1º diedro (ABNT) e carimbo (programa, aluno, turma, data, escala, material, bruto). "Imprimir / PDF" abre a impressão do navegador ("Salvar como PDF"); "Baixar SVG" salva o desenho editável. Ainda sem cotas |
+| **Desenho** | Desenho técnico da peça pronta numa folha A4 deitada: vista frontal em meio corte (peça maciça em vista completa), vista lateral direita no 1º diedro (ABNT), roscas na representação convencional da norma e carimbo (programa, aluno, turma, data, escala, material, bruto). "Imprimir / PDF" abre a impressão do navegador ("Salvar como PDF"); "Baixar SVG" salva o desenho editável. Ainda sem cotas |
 
 **Réguas** (vista Lateral, opção "Réguas"): régua Z embaixo da peça e régua X em diâmetro ao lado da
 face. Passe o mouse sobre a peça para ler Z, Ø externo e Ø interno (a leitura gruda nas faces);
@@ -198,7 +200,7 @@ Em "Peça bruta", os mesmos campos do SinuTrain:
 | **XI** | Ø interno do tubo (0 = barra maciça) |
 | **ZI** | Comprimento total do bruto |
 | **ZB** | Comprimento de trabalho (fora das castanhas); passar dele é colisão com a placa |
-| **ZA** | Face do bruto; o zero peça (Z0) é a face acabada (ZA = 2 deixa 2 mm para facear) |
+| **ZA** | Face do bruto. Zero na face direita (`G54`): Z0 é a face acabada (ZA = 2 deixa 2 mm para facear). Zero na face esquerda (`G58`): ZA = comprimento da peça + sobremetal (ex.: 52 para uma peça de 50) |
 
 O trecho preso na placa é ZI − ZB.
 

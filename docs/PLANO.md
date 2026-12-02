@@ -192,11 +192,14 @@ Ciclos do **802D sl** (são estes que os alunos usam na máquina):
 Ideias tiradas da apostila do professor (ver Contexto):
 
 - [x] **Avisar** (feito em 2026-11-11) quando `RND=`, `CHR=`, `CHF=`, `ANG=`, `RNDM=` forem ignorados; depois
-      **implementar** chanfro/arredondamento entre dois movimentos e a reta por ângulo.
+      **implementar** (feito 2026-12-01: `CHF/CHR/RND/RNDM` entre retas G1 em qualquer parte do programa) chanfro/arredondamento entre dois movimentos e a reta por ângulo.
 - [x] **Torre "da apostila"** (2026-11-11) como opção pronta: T1 desbaste, T2 bedame, T6 rosca externa, T8 acabamento
       (as posições da torre do TornoWeb não batem com as dos exercícios).
 - [x] **Bedame com dois cortes** (2026-11-11): D1 = canto esquerdo, D2 = canto direito. Igual na máquina da escola e no SinuTrain (conferido pelo professor, 2026-11-18; a divisão por torre feita antes no mesmo dia foi desfeita).
-- [ ] **Zero peça na face esquerda** (`G58`/`G54` com Z positivo): peça de Z0 (lado da placa) até Z+comprimento.
+- [x] **Zero peça na face esquerda** (`G58`/`G54` com Z positivo): peça de Z0 (lado da placa) até Z+comprimento.
+      Feito 2026-12-01: ZA (face do bruto) vai até 300, então o bruto fica do lado positivo (ZA = comprimento
+      + sobremetal, também pelo `WORKPIECE`); `G58` com ZA ≤ 10 dá aviso; exemplo 14. Deslocamentos reais
+      G54–G59 continuam na Etapa 6.
 - [x] **CYCLE95 com rótulos** (`"INICIO:FIM"`, contorno depois do M2) e **CYCLE97** (2026-11-17). Conferir
       com os exercícios da apostila quando houver autorização.
 - [x] **Brutos em polegadas** (2026-11-11) na lista da peça bruta (1", 1 1/8", 2", 2 3/4", 3 1/4", 3 5/8"). Obs.: a apostila chama 60,33 mm de 2 3/4", mas 60,33 mm = **2 3/8"** (2 3/4" = 69,85 mm); vale avisar o professor.
@@ -357,7 +360,8 @@ para o aluno ver no papel o que o programa dele produziu.
 
 - [x] **Fase A – Contorno técnico 2D** (2026-12-01, pedido de usuário: "vistas cotadas e PDF"; `shared/drawing.js`).
       Feito: meio corte com hachura (peça maciça em vista completa), linha de centro, arestas; contorno
-      simplificado em retas a partir da peça simulada. **Falta:** casar com retas e arcos do programa
+      simplificado em retas a partir da peça simulada; roscas na representação convencional da
+      NBR 8404 / ISO 6410 (crista larga, fundo estreito, limite, arco de 3/4 na vista lateral). **Falta:** casar com retas e arcos do programa
       (cotas exatas, raios). Texto original:
 - **Fase A – Contorno técnico 2D:** vista frontal com **meio corte** (metade de cima em vista,
       metade de baixo cortada e hachurada, mostrando o furo), linha de centro (traço-ponto), arestas
@@ -462,8 +466,10 @@ programas reais do curso rodarem; depois os ciclos, a correção para o professo
 1. ~~**Etapa 1 – programas reais dos alunos**~~ **feita (2026-11-11):** WORKPIECE, aviso de CHF/RND/ANG
    ignorados, torre da apostila + bedame D1/D2, bitolas em polegadas, avisos de avanço e broca fora do centro;
    tela da peça bruta com XA/XI/ZI/ZB/ZA.
-2. **Etapa 2 – segunda metade do curso** (próxima): chanfro/arredondamento (`CHF/CHR/RND/RNDM`) e
-   reta por ângulo (`ANG=`; **feito 2026-11-17** para reta com um eixo) → zero peça na face esquerda (`G58`, Z positivo) → **CYCLE95** com rótulos
+2. **Etapa 2 – segunda metade do curso** (próxima): chanfro/arredondamento (`CHF/CHR/RND/RNDM`; **feito
+   2026-12-01** entre retas G1, também fora de ciclo) e
+   reta por ângulo (`ANG=`; **feito 2026-11-17** para reta com um eixo) → zero peça na face esquerda (`G58`, Z positivo;
+   **feito 2026-12-01**) → **CYCLE95** com rótulos
    `"INICIO:FIM"` → **CYCLE97** + hélice visível (pedido "Roscas") → G41/G42.
 3. **Etapa 3 – avaliação:** correção por blocos contra o gabarito (pergunta 20), exercícios da apostila
    como exemplos/testes (pedir autorização), exercícios com enunciado, tabela de cotas.

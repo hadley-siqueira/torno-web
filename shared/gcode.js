@@ -10,7 +10,7 @@
 //  - Mensagens saem como { code, params }; o texto vem de shared/i18n.js (PT/EN).
 
 import { getTool, withEdge, findToolByName, DEFAULT_TURRET } from './tools.js';
-import { GCodeAlarm, arcPolyline, fmt } from './geometry.js';
+import { GCodeAlarm, arcPolyline, cornerPoints, fmt } from './geometry.js';
 import { CYCLES, CYCLE_NPARAMS, findLabels, parseCallArgs, stripLabel } from './cycles.js';
 
 export { GCodeAlarm };
@@ -27,12 +27,16 @@ export const DEFAULTS = {
   turret: DEFAULT_TURRET, // ferramentas montadas: { posição: ferramenta } (ver buildTurret)
   subprograms: {}, // contornos do CYCLE95 em outro programa: { NOME: código }
   maxJumps: 10000, // GOTOF/GOTOB: limite contra laço infinito
+  stockFaceZ: null, // face do bruto (ZA), para avisar G58 com o bruto no lugar do zero à direita
 };
 
-// Chanfro/arredondamento e elementos de contorno do Sinumerik: ainda não executados
-const CONTOUR_WORDS = new Set(['CHF', 'CHR', 'RND', 'RNDM', 'ANG', 'FRC', 'FRCM']);
+// Elementos de contorno do Sinumerik ainda não executados (avanço próprio do chanfro;
+// ANG= com os dois eixos ou fora de G0/G1)
+const CONTOUR_WORDS = new Set(['ANG', 'FRC', 'FRCM']);
+// Chanfro/arredondamento no fim de uma reta G1, executados junto com a reta seguinte
+const CORNER_WORDS = ['CHR', 'CHF', 'RND'];
 
-const IGNORED_G = new Set([9, 17, 18, 19, 40, 53, 54, 55, 56, 57, 58, 59, 60, 64, 80, 500]);
+const IGNORED_G = new Set([9, 17, 18, 19, 40, 53, 54, 55, 56, 57, 59, 60, 64, 80, 500]);
 
 export function parseProgram(text, options = {}) {
   const opt = { ...DEFAULTS, ...options, home: { ...DEFAULTS.home, ...(options.home || {}) } };
@@ -54,9 +58,14 @@ export function parseProgram(text, options = {}) {
     tool: getTool(opt.defaultTool, opt.turret) ? opt.defaultTool : Number(Object.keys(opt.turret)[0] || 1),
     D: 1, // corretor (corte) da ferramenta
     coolant: false,
+    rndm: 0, // RNDM=: arredondamento modal de todos os cantos entre retas G1 (0 = desligado)
   };
   let workpiece = null;
+  // Reta G1 com chanfro/arredondamento no fim: espera a próxima reta para saber o canto.
+  // { line, from, to, kind, v, st (estado do bloco, para avanço e rotação) }
+  let pending = null;
   const warnedFeed = new Set(); // avisa uma vez por ferramenta/avanço
+  let warnedG58 = false;
 
   const events = [];
   const warnings = [];
@@ -206,6 +215,42 @@ export function parseProgram(text, options = {}) {
     st.motion = saved.motion;
   };
 
+  // Executa a reta pendente sem o canto (o bloco seguinte não é outra reta G1) e avisa
+  const flushPending = (code, line) => {
+    if (!pending) return;
+    const p = pending;
+    pending = null;
+    if (code) warn(p.line, code, { k: p.kind, line: (line ?? p.line) + 1 });
+    const now = { ...st };
+    Object.assign(st, p.st);
+    try {
+      motionEvent(p.line, 'feed', [p.from, p.to]);
+    } catch (e) {
+      if (!(e instanceof GCodeAlarm)) throw e;
+      alarm = { line: p.line, code: e.code, params: e.params };
+    } finally {
+      Object.assign(st, now);
+    }
+  };
+
+  // Reta pendente + canto + reta atual (até `to`); devolve o ponto onde a atual começa
+  const flushCorner = (to) => {
+    const p = pending;
+    pending = null;
+    let corner;
+    try {
+      corner = cornerPoints(p.from, p.to, to, p.kind, p.v);
+    } catch (e) {
+      if (e instanceof GCodeAlarm) e.line = p.line;
+      throw e;
+    }
+    const now = { ...st };
+    Object.assign(st, p.st);
+    motionEvent(p.line, 'feed', [p.from, ...corner]);
+    Object.assign(st, now);
+    return corner[corner.length - 1];
+  };
+
   const arcPoly = arcPolyline;
   const labels = findLabels(lines);
   let jumps = 0;
@@ -216,6 +261,7 @@ export function parseProgram(text, options = {}) {
     // (antes de remover "( ... )", que no Fanuc é comentário)
     const noComment = raw.replace(/;.*$/, '').trim();
     if (/^(N\d+\s*)?WORKPIECE\s*\(/i.test(noComment)) {
+      flushPending('W_CORNER_NO_NEXT', li);
       const wp = parseWorkpiece(noComment);
       if (!wp) warn(li, 'W_WORKPIECE_IGNORED');
       else if (!workpiece) workpiece = { ...wp, line: li };
@@ -231,6 +277,7 @@ export function parseProgram(text, options = {}) {
     if (cy) {
       stats.blocks++;
       try {
+        flushPending('W_CORNER_NO_NEXT', li);
         if (!st.spindle) throw new GCodeAlarm('E_SPINDLE_STOPPED');
         if (cy[1] === 'CYCLE97' && st.css) warn(li, 'W_THREAD_CSS');
         const args = parseCallArgs(nc.slice(nc.indexOf('(') + 1, nc.lastIndexOf(')')), cy[1]);
@@ -269,6 +316,7 @@ export function parseProgram(text, options = {}) {
     // ---- Desvios GOTOF/GOTOB/GOTO rótulo ----
     const go = upper.match(/^(?:N\d+\s*)?GOTO([FB]?)\s+([A-Z_][A-Z0-9_]*)\s*$/);
     if (go) {
+      flushPending('W_CORNER_NO_NEXT', li);
       const target = labels[go[2]];
       const okDir = target !== undefined && (go[1] === 'F' ? target > li : go[1] === 'B' ? target < li : true);
       if (!okDir) {
@@ -286,6 +334,7 @@ export function parseProgram(text, options = {}) {
     }
 
     if (/\b(CYCLE\d+|MCALL|REPEAT|CALL|IF|WHILE|DEF|R\d+\s*=)/.test(upper)) {
+      flushPending('W_CORNER_NO_NEXT', li);
       warn(li, 'W_UNSUPPORTED_BLOCK');
       push({ line: li, type: 'state', duration: 0 });
       continue;
@@ -346,6 +395,28 @@ export function parseProgram(text, options = {}) {
         delete val.ANG;
       }
     }
+    // chanfro/arredondamento deste bloco (vale no fim da reta) e RNDM= modal
+    let corner = null;
+    for (const k of CORNER_WORDS) {
+      if (k in val) {
+        if (val[k] > 0) corner = { kind: k, v: val[k] };
+        delete val[k];
+      }
+    }
+    let rndm = null;
+    if ('RNDM' in val) {
+      rndm = Math.max(0, val.RNDM);
+      delete val.RNDM;
+    }
+    // a reta pendente só ganha o canto se este bloco for outra reta G1, sem nada no meio
+    // que pare o movimento (troca de ferramenta, espera, M0/M5/M30…)
+    if (pending) {
+      const mo = [...g].reverse().find((c) => [0, 1, 2, 3, 32, 33].includes(c)) ?? st.motion;
+      const axis = ['X', 'Z', 'U', 'W'].some((k) => k in val);
+      const stops = 'T' in val || g.some((c) => c === 4 || c === 28) || m.some((c) => ![8, 9].includes(c));
+      if (!(mo === 1 && axis && !stops)) flushPending(mo === 2 || mo === 3 ? 'W_CORNER_ARC' : 'W_CORNER_NO_NEXT', li);
+      if (alarm) break;
+    }
     const ignoredContour = Object.keys(val).filter((w) => CONTOUR_WORDS.has(w));
     if (ignoredContour.length) {
       warn(li, 'W_CONTOUR_IGNORED', { k: ignoredContour.join(', ') });
@@ -402,11 +473,19 @@ export function parseProgram(text, options = {}) {
           case 28: home = true; break;
           case 41: case 42:
             warn(li, 'W_TNRC'); break;
+          case 58:
+            // na escola, G58 = zero na face esquerda: o bruto precisa estar do lado positivo
+            if (opt.stockFaceZ !== null && opt.stockFaceZ <= 10 && !warnedG58) {
+              warnedG58 = true;
+              warn(li, 'W_G58_FACE', { face: opt.stockFaceZ });
+            }
+            break;
           default:
             if (!IGNORED_G.has(code)) warn(li, 'W_G_UNSUPPORTED', { g: code });
         }
       }
       if (motion !== null) st.motion = motion;
+      if (rndm !== null) st.rndm = rndm;
 
       if ('LIMS' in val) st.lims = val.LIMS;
 
@@ -496,8 +575,19 @@ export function parseProgram(text, options = {}) {
 
           const mo = st.motion;
           if (mo === 1 || mo === 2 || mo === 3) checkCut(li, r1);
+          // canto desta reta: CHF/CHR/RND do bloco ou o RNDM modal
+          const myCorner = mo === 1 ? corner || (st.rndm > 0 ? { kind: 'RND', v: st.rndm } : null) : null;
+          if (corner && mo !== 1) warn(li, mo === 2 || mo === 3 ? 'W_CORNER_ARC' : 'W_CORNER_G1', { k: corner.kind });
           if (mo === 0) motionEvent(li, 'rapid', [[st.z, st.r], [z1, r1]]);
-          else if (mo === 1) motionEvent(li, 'feed', [[st.z, st.r], [z1, r1]]);
+          else if (mo === 1) {
+            const from = pending ? flushCorner([z1, r1]) : [st.z, st.r];
+            if (myCorner && Math.hypot(z1 - from[0], r1 - from[1]) > 1e-9) {
+              // os alarmes da reta saem neste bloco, mesmo com ela adiada
+              if (st.F <= 0) throw new GCodeAlarm('E_NO_FEED');
+              if (st.feedPerRev && rpmAt(r1) <= 0) throw new GCodeAlarm('E_SPINDLE_STOPPED');
+              pending = { line: li, from, to: [z1, r1], kind: myCorner.kind, v: myCorner.v, st: { ...st } };
+            } else motionEvent(li, 'feed', [from, [z1, r1]]);
+          }
           else if (mo === 33) {
             if (st.css) warn(li, 'W_THREAD_CSS');
             motionEvent(li, 'thread', [[st.z, st.r], [z1, r1]], { phase: val.SF || 0 });
@@ -538,10 +628,11 @@ export function parseProgram(text, options = {}) {
       if (!events.length || events[events.length - 1].line !== li) push({ line: li, type: 'state', duration: 0 });
     } catch (e) {
       if (!(e instanceof GCodeAlarm)) throw e;
-      alarm = { line: li, code: e.code, params: e.params };
+      alarm = { line: e.line ?? li, code: e.code, params: e.params };
     }
   }
 
+  if (!alarm && pending) flushPending('W_CORNER_NO_NEXT', lines.length - 1);
   if (alarm) push({ line: alarm.line, type: 'alarm', duration: 0, code: alarm.code, params: alarm.params });
   else if (!ended) warn(lines.length - 1, 'W_NO_END');
 

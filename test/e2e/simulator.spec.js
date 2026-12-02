@@ -365,3 +365,13 @@ test('janela de ciclos: insere a linha do CYCLE93 e atualiza uma linha com ciclo
   await page.click('#cycleInsert');
   await expect(page.locator('#code')).toHaveValue(/\nCYCLE93\(44, -20, 5, 2\.5, .*\)\nM30$/);
 });
+
+test('zero na face esquerda (G58): o exemplo 14 põe o bruto em ZA 52 e separa a peça sem aviso', async ({ page }) => {
+  await page.selectOption('#programSelect', 'ex:14_zero_face_esquerda.mpf');
+  await page.click('#btnOpen');
+  await runToEnd(page);
+  await expect(status(page)).toHaveText('FIM');
+  await expect(page.locator('#messages')).toContainText('Peça separada');
+  await expect(page.locator('#messages')).not.toContainText('G58');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/ex14.png` });
+});

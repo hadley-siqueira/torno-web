@@ -3,7 +3,10 @@
 //    peça maciça sai em vista completa, sem corte (eixo não se corta no sentido longitudinal);
 //  - vista lateral direita (círculos), à esquerda da frontal: 1º diedro (ABNT). É o lado
 //    da face usinada (Z0): os degraus que diminuem para a direita aparecem como linhas cheias;
-//  - margem e carimbo (programa, aluno, turma, data, escala, material, bruto).
+//  - margem e carimbo (programa, aluno, turma, data, escala, material, bruto);
+//  - roscas na representação convencional (NBR 8404 / ISO 6410): crista em linha larga,
+//    fundo do filete em linha estreita, limite da rosca em linha larga e, na vista lateral,
+//    o fundo como arco estreito de 3/4 de volta.
 // O PDF é a impressão do navegador (public/js/main.js). Ainda sem cotas.
 //
 // O perfil vem do modelo da peça: raio externo r e raio do furo ri a cada amostra em z
@@ -12,15 +15,33 @@
 const GONE = 0.02; // mesma espessura mínima de shared/stock-model.js
 const JUMP = 0.3; // salto de raio entre duas amostras que vira face (degrau)
 const TOL = 0.02; // tolerância da simplificação do contorno (mm)
+const THREAD_MIN = 0.02; // profundidade mínima do filete para contar como rosca (mm)
 
 // ---------------------------------------------------------------- contorno
 
-/** Perfil { z[], r[], ri[] } só no trecho com material, de um StockModel ou de uma peça separada. */
+/**
+ * Perfil { z[], r[], ri[], rootO[], rootI[], threads[] } só no trecho com material, de um
+ * StockModel ou de uma peça separada. Na rosca, r/ri são a crista (o diâmetro nominal, como
+ * no desenho) e rootO/rootI o fundo do filete (NaN fora da rosca). threads: um registro por
+ * hélice ({ kind, lead }) para as cotas.
+ */
 export function profileOf(src) {
   if (!src) return null;
   const n = src.z ? src.z.length : src.N;
   const zAt = src.z ? (i) => src.z[i] : (i) => src.zAt(i);
   const solid = (i) => src.r[i] - src.ri[i] >= GONE;
+  // crista de cada amostra: o raio de antes da rosca (o modelo guarda só o fundo)
+  const crestAt = (i, kind) => {
+    let best = NaN;
+    for (const t of src.threads || []) {
+      if (t.kind !== kind) continue;
+      const k = Math.round((zAt(i) - t.zLeft) / t.h);
+      const b = k >= 0 && k < t.before.length ? t.before[k] : NaN;
+      if (Number.isNaN(b)) continue;
+      if (Number.isNaN(best) || (kind === 'ext' ? b > best : b < best)) best = b;
+    }
+    return best;
+  };
   let a = 0;
   let b = n - 1;
   while (a < n && !solid(a)) a++;
@@ -29,10 +50,27 @@ export function profileOf(src) {
   const z = [];
   const r = [];
   const ri = [];
+  const rootO = [];
+  const rootI = [];
   for (let i = a; i <= b; i++) {
     z.push(zAt(i));
-    r.push(solid(i) ? src.r[i] : 0);
-    ri.push(solid(i) ? Math.max(0, src.ri[i]) : 0);
+    if (!solid(i)) {
+      r.push(0);
+      ri.push(0);
+      rootO.push(NaN);
+      rootI.push(NaN);
+      continue;
+    }
+    const ro = src.r[i];
+    const rin = Math.max(0, src.ri[i]);
+    const co = crestAt(i, 'ext');
+    const ci = crestAt(i, 'int');
+    const thO = co - ro > THREAD_MIN;
+    const thI = rin - ci > THREAD_MIN && ci < ro;
+    r.push(thO ? co : ro);
+    ri.push(thI ? Math.max(0, ci) : rin);
+    rootO.push(thO ? ro : NaN);
+    rootI.push(thI ? rin : NaN);
   }
   // as faces das pontas ficam entre a última amostra com material e a vizinha vazia
   // (como em shared/measure.js), arredondadas ao passo de 0,05 mm do modelo
@@ -42,7 +80,8 @@ export function profileOf(src) {
     z[0] = snap(z[0] - h / 2);
     z[z.length - 1] = snap(z[z.length - 1] + h / 2);
   }
-  return { z, r, ri };
+  const threads = (src.threads || []).map((t) => ({ kind: t.kind, lead: t.lead }));
+  return { z, r, ri, rootO, rootI, threads };
 }
 
 // pontos (z, raio) de uma borda; saltos grandes viram face vertical no meio das amostras
@@ -154,14 +193,16 @@ function edgeLines(edges) {
  * Um círculo de raio ρ na posição z fica oculto (tracejado) se houver material
  * entre ele e quem olha (z' > z) cobrindo esse raio.
  */
-export function sideCircles(profile, contour, minGap = 0.01) {
+function coveredFromRight(profile, ez, rho) {
   const { z, r, ri } = profile;
-  const hidden = (ez, rho) => {
-    for (let i = z.length - 1; i >= 0 && z[i] > ez + 1e-6; i--) {
-      if (ri[i] < rho - 0.01 && r[i] > rho + 0.01) return true;
-    }
-    return false;
-  };
+  for (let i = z.length - 1; i >= 0 && z[i] > ez + 1e-6; i--) {
+    if (ri[i] < rho - 0.01 && r[i] > rho + 0.01) return true;
+  }
+  return false;
+}
+
+export function sideCircles(profile, contour, minGap = 0.01) {
+  const hidden = (ez, rho) => coveredFromRight(profile, ez, rho);
   const circles = new Map();
   for (const [ez, er] of [...contour.outerEdges, ...contour.innerEdges]) {
     if (er < 0.05) continue;
@@ -176,6 +217,72 @@ export function sideCircles(profile, contour, minGap = 0.01) {
     const prev = out.at(-1);
     if (prev && prev.r - ci.r < minGap) prev.hidden &&= ci.hidden;
     else out.push({ ...ci });
+  }
+  return out;
+}
+
+/**
+ * Roscas do perfil, para a representação convencional: um item por trecho contínuo de
+ * filete ({ kind, z0, z1, root: [[z, raio]…] (fundo, simplificado), crest (raio da crista
+ * no trecho de filete completo), limits: [z…] (fim do filete completo que não é a ponta
+ * da peça) }).
+ */
+export function threadFeatures(profile) {
+  const { z, r, ri } = profile;
+  const out = [];
+  for (const kind of ['ext', 'int']) {
+    const root = kind === 'ext' ? profile.rootO : profile.rootI;
+    const crest = kind === 'ext' ? r : ri;
+    if (!root || root.every((v) => Number.isNaN(v))) continue;
+    let i = 0;
+    while (i < z.length) {
+      if (Number.isNaN(root[i])) {
+        i++;
+        continue;
+      }
+      const a = i;
+      while (i < z.length && !Number.isNaN(root[i])) i++;
+      const b = i - 1;
+      // sobra da saída da ferramenta (bem menor que um passo) não é rosca
+      const lead = profile.threads.find((t) => t.kind === kind)?.lead || 1;
+      if (z[b] - z[a] < Math.min(1, lead)) continue;
+      const depth = (k) => Math.abs(crest[k] - root[k]);
+      let dMax = 0;
+      for (let k = a; k <= b; k++) dMax = Math.max(dMax, depth(k));
+      // filete completo: profundidade perto da máxima (fora das saídas e chanfros)
+      let fa = a;
+      let fb = b;
+      while (fa < fb && depth(fa) < 0.8 * dMax) fa++;
+      while (fb > fa && depth(fb) < 0.8 * dMax) fb--;
+      const pts = [];
+      for (let k = a; k <= b; k++) pts.push([z[k], root[k]]);
+      // limite: fim do filete completo, salvo quando a rosca corre até a ponta da peça
+      // (só chanfro entre ela e a face)
+      const free = (from, dir) => {
+        let k = from;
+        const reach = Math.max(3, 2 * lead);
+        while (k >= 0 && k < z.length && Math.abs(z[k] - z[from]) <= reach) {
+          if (r[k] - ri[k] < GONE) return true;
+          k += dir;
+        }
+        return k < 0 || k >= z.length;
+      };
+      const limits = [];
+      if (!free(fa, -1)) limits.push(z[fa]);
+      if (!free(fb, 1)) limits.push(z[fb]);
+      const full = Array.from({ length: fb - fa + 1 }, (_, k) => fa + k);
+      const ext = kind === 'ext';
+      out.push({
+        kind,
+        z0: z[a],
+        z1: z[b],
+        root: simplify(pts, TOL).map(([p, q]) => [round3(p), round3(q)]),
+        // raios no filete completo: externa = crista maior e fundo menor; interna, o contrário
+        crestR: round3(ext ? Math.max(...full.map((k) => crest[k])) : Math.min(...full.map((k) => crest[k]))),
+        rootR: round3(ext ? Math.min(...full.map((k) => root[k])) : Math.max(...full.map((k) => root[k]))),
+        limits,
+      });
+    }
   }
   return out;
 }
@@ -281,11 +388,38 @@ export function drawingSheet(part, meta, tr) {
     add(`<path class="thick" d="M${f2(X(ez))} ${f2(Yu(er))} L${f2(X(ez))} ${f2(yb)}"/>`);
   }
 
+  // ---- roscas (representação convencional)
+  const threads = threadFeatures(profile);
+  for (const th of threads) {
+    if (th.kind === 'ext') {
+      // fundo do filete: linha estreita nas duas metades (na metade cortada também)
+      add(`<path class="thin" d="${pathOf(th.root.map(([z, rad]) => [X(z), Yu(rad)]))}"/>`);
+      add(`<path class="thin" d="${pathOf(th.root.map(([z, rad]) => [X(z), Yd(rad)]))}"/>`);
+      for (const lz of th.limits) {
+        if (c.inner) {
+          add(`<path class="thick" d="M${f2(X(lz))} ${f2(Yu(th.crestR))} L${f2(X(lz))} ${f2(cy)}"/>`);
+          add(`<path class="thick" d="M${f2(X(lz))} ${f2(Yd(th.rootR))} L${f2(X(lz))} ${f2(Yd(th.crestR))}"/>`);
+        } else add(`<path class="thick" d="M${f2(X(lz))} ${f2(Yu(th.crestR))} L${f2(X(lz))} ${f2(Yd(th.crestR))}"/>`);
+      }
+    } else {
+      // rosca interna só aparece na metade cortada: a crista é a borda do furo (larga, já
+      // desenhada) e o fundo (Ø maior) é a linha estreita dentro da hachura
+      add(`<path class="thin" d="${pathOf(th.root.map(([z, rad]) => [X(z), Yd(rad)]))}"/>`);
+      for (const lz of th.limits) add(`<path class="thick" d="M${f2(X(lz))} ${f2(Yd(th.crestR))} L${f2(X(lz))} ${f2(Yd(th.rootR))}"/>`);
+    }
+  }
+
   // ---- vista lateral direita (à esquerda da frontal, 1º diedro)
   const cr = c.rMax * s + ext + 1;
   add(`<path class="center" d="M${f2(sideCx - cr)} ${f2(cy)} L${f2(sideCx + cr)} ${f2(cy)}"/>`);
   add(`<path class="center" d="M${f2(sideCx)} ${f2(cy - cr)} L${f2(sideCx)} ${f2(cy + cr)}"/>`);
   for (const ci of circles) add(`<circle class="${ci.hidden ? 'hidden' : 'thick'}" cx="${f2(sideCx)}" cy="${f2(cy)}" r="${f2(ci.r * s)}"/>`);
+  // fundo da rosca: arco estreito de 3/4 de volta (aberto no quadrante de cima à direita)
+  for (const th of threads) {
+    const R = th.rootR * s;
+    const cls = coveredFromRight(profile, th.z1, th.rootR) ? 'hidden' : 'thin';
+    add(`<path class="${cls}" d="M${f2(sideCx + R)} ${f2(cy)} A${f2(R)} ${f2(R)} 0 1 1 ${f2(sideCx)} ${f2(cy - R)}"/>`);
+  }
 
   // ---- margem e carimbo
   const tx = FRAME.x1 - TB.w;
@@ -325,5 +459,5 @@ export function drawingSheet(part, meta, tr) {
     `<rect width="${SHEET.w}" height="${SHEET.h}" fill="#fff"/>` +
     out.join('') +
     `</svg>`;
-  return { svg, scale: s, contour: c, circles };
+  return { svg, scale: s, contour: c, circles, threads };
 }

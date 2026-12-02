@@ -13,6 +13,10 @@ import { TURRET_DEFAULT, TURRET_PRESETS, sanitizeTurret } from './tools.js';
 import { MATERIALS, DEFAULT_MATERIAL } from './appearance.js';
 import { stockFromProgram } from './gcode.js';
 
+// ZA até 300: com o zero na face esquerda (G58 dos exercícios da apostila) a face do bruto fica
+// em Z = comprimento da peça + sobremetal
+export const FACE_Z_MAX = 300;
+
 const num = (v, min, max) => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : undefined);
 
 /** Peça bruta válida ou undefined (mesmas faixas da tela). */
@@ -21,7 +25,7 @@ export function sanitizeStock(input) {
   const s = {
     diameter: num(input.diameter, 5, 200),
     length: num(input.length, 10, 300),
-    faceZ: num(input.faceZ, 0, 10),
+    faceZ: num(input.faceZ, 0, FACE_Z_MAX),
   };
   if (Object.values(s).some((v) => v === undefined)) return undefined;
   // opcionais: Ø interno (tubo) e comprimento preso nas castanhas

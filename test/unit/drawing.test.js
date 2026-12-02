@@ -1,7 +1,7 @@
 // Desenho técnico da peça pronta (shared/drawing.js): contorno, vista lateral e folha A4.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { simplify, profileOf, partContour, sideCircles, chooseScale, scaleLabel, drawingSheet } from '../../shared/drawing.js';
+import { simplify, profileOf, partContour, sideCircles, threadFeatures, chooseScale, scaleLabel, drawingSheet } from '../../shared/drawing.js';
 import { t } from '../../shared/i18n.js';
 import { runProgram, readProgram } from '../helpers/run.js';
 
@@ -78,4 +78,44 @@ test('carimbo: textos escapados e sem material não há desenho', () => {
   assert.match(sheet.svg, /&lt;b&gt;&amp;&quot;x&quot;/);
   assert.doesNotMatch(sheet.svg, /<b>/);
   assert.equal(drawingSheet({ r: [0, 0], ri: [0, 0], N: 2, zAt: (i) => i }, META, tr), null);
+});
+
+test('rosca externa: crista no Ø nominal, fundo em linha estreita, limite e arco de 3/4 na lateral', () => {
+  const { parts } = runProgram(readProgram('08_ciclos_sinumerik.mpf'));
+  const prof = profileOf(parts[0]);
+  const c = partContour(prof);
+  // o contorno mostra a crista (M20), não o núcleo que o modelo guarda
+  const k = c.outer.findIndex(([z]) => z > -6) - 1;
+  assert.ok(Math.abs(c.outer[k][1] - 10) < 0.01 && Math.abs(c.outer[k + 1][1] - 10) < 0.01, 'crista Ø20 no contorno');
+  const [th, ...rest] = threadFeatures(prof);
+  assert.equal(rest.length, 0);
+  assert.equal(th.kind, 'ext');
+  near(th.crestR, 10, 0.01, 'crista');
+  near(th.rootR, 9.08, 0.02, 'fundo (núcleo M20x1,5)');
+  // limite do lado do canal; do lado da face (só chanfro) não há limite
+  assert.equal(th.limits.length, 1);
+  assert.ok(th.limits[0] < -9 && th.limits[0] > -12, `limite em ${th.limits[0]}`);
+  const sheet = drawingSheet(parts[0], META, tr);
+  assert.equal(sheet.threads.length, 1);
+  assert.match(sheet.svg, /class="thin" d="M[\d.]+ [\d.]+ A[\d.]+ [\d.]+ 0 1 1 /, 'arco de 3/4 do fundo');
+});
+
+test('rosca interna: fundo (Ø maior) em linha estreita dentro da hachura; sobra da saída não vira rosca', () => {
+  const { parts } = runProgram(readProgram('09_bucha_ciclos.mpf'));
+  const prof = profileOf(parts[0]);
+  const ths = threadFeatures(prof);
+  assert.equal(ths.length, 1, JSON.stringify(ths.map((t) => [t.z0, t.z1])));
+  const [th] = ths;
+  assert.equal(th.kind, 'int');
+  near(th.rootR, 15, 0.01, 'fundo = Ø30 nominal');
+  assert.ok(th.crestR < 14.4 && th.crestR > 14, `crista (furo da rosca) ${th.crestR}`);
+  // o contorno interno é a crista (a borda do furo), como na hachura do corte
+  assert.ok(partContour(prof).inner.some(([z, r]) => z > -9 && Math.abs(r - th.crestR) < 0.05), 'furo da rosca no contorno');
+});
+
+test('rosca de duas entradas: um só trecho de rosca no desenho', () => {
+  const { parts } = runProgram(readProgram('12_rosca_duas_entradas.mpf'));
+  const ths = threadFeatures(profileOf(parts[0]));
+  assert.equal(ths.length, 1);
+  near(ths[0].crestR, 12, 0.01, 'crista M24');
 });

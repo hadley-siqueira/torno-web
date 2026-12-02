@@ -557,7 +557,7 @@ function readStockInputs() {
   const bore = clampNum($('stockDi').value, 0, 190, 0);
   const total = clampNum($('stockT').value, 15, 400, 105);
   const length = clampNum($('stockB').value, 0, 400, 80);
-  const faceZ = clampNum($('stockF').value, 0, 10, 0);
+  const faceZ = clampNum($('stockF').value, 0, 300, 0);
   const clamp = total - length;
   if (length < 10 || length > 300 || clamp < 5 || clamp > 100) return { error: 'stock_bad_len' };
   if (bore > 0 && bore > diameter - 2) return { error: 'stock_bad_bore' };
@@ -635,7 +635,7 @@ function stockFromHeaderInputs(code, announce = true) {
     bore: st.bore || 0,
     length: st.length,
     clamp,
-    faceZ: st.faceZ ?? clampNum($('stockF').value, 0, 10, 0),
+    faceZ: st.faceZ ?? clampNum($('stockF').value, 0, 300, 0),
   });
   return true;
 }
@@ -670,7 +670,9 @@ async function loadSubprograms(code) {
 function prepare(subprograms = {}) {
   clearMessages();
   lineMarks = new Map();
-  const res = parseProgram(ta.value, { home: ui.home, dialect: app.settings.dialect || 'sinumerik', turret: app.turret, subprograms });
+  const res = parseProgram(ta.value, {
+    home: ui.home, dialect: app.settings.dialect || 'sinumerik', turret: app.turret, subprograms, stockFaceZ: app.stock?.faceZ ?? null,
+  });
   ui.result = res;
   ui.lines = ta.value.split('\n');
 

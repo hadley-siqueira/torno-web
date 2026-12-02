@@ -18,8 +18,8 @@ O planejamento geral está em [PLANO.md](PLANO.md).
 | **G41/G42 ignorados** (sem compensação de raio da ponta) | Cones e raios saem com o perfil da ponta viva, sem o erro típico de quem esquece o G42 | Modelar raio de ponta na ferramenta e deslocar a trajetória (offset de contorno) |
 | **G54–G57 sem deslocamento real** | O zero da peça é sempre a face; esquecer o G54 não causa erro | Coordenadas de máquina + tabela de origens; ver Etapa 0 do PLANO |
 | **Sem corretores de ferramenta** (`D` só escolhe o corte do bedame: D1 esquerdo, D2 direito) | Não dá para treinar preset nem correção de desgaste | Tabela de ferramentas com geometria/desgaste X/Z por posição |
-| **Chanfro/arredondamento** (`CHF=`, `CHR=`, `RND=`, `RNDM=`) fora do contorno de ciclo não executados; `ANG=` só numa reta com um eixo (X ou Z) | O bloco roda sem o chanfro/raio, **com aviso** | Inserir o elemento entre dois movimentos (PLANO, Etapa 1) |
-| **Zero peça só na face direita** (`G58`/Z positivo dos exercícios 19–22 da apostila não funciona) | Programas com zero na face esquerda não batem com a peça | PLANO, Etapa 1 |
+| **Chanfro/arredondamento** (`CHF=`, `CHR=`, `RND=`, `RNDM=`) só entre duas retas G1 (junto de arco o canto fica vivo); `FRC=`/`FRCM=` ignorados; `ANG=` só numa reta com um eixo (X ou Z) | Esses casos rodam sem o chanfro/raio, **com aviso** | Canto entre reta e arco; avanço próprio do chanfro |
+| **Um zero peça só** (`G54`…`G59` não têm deslocamentos próprios; o zero na face esquerda dos exercícios com `G58` vem da posição da face do bruto, ZA = comprimento + sobremetal) | Trocar de zero no meio do programa não muda nada; com `G58` e ZA ≤ 10 o simulador avisa | Tabela de origens (PLANO, Etapa 6) |
 | **Rosca G33 só reta** (sem cônica, sem múltiplas entradas, sem `SF=`) | Roscas simples funcionam; as demais não | Acrescentar parâmetros conforme o 802D sl |
 | **Fanuc só o básico** (G0–G3, U/W, T0101, G28, G50 S, G96/G97, G98/G99) | Programas Fanuc com ciclos não rodam | Decisão do projeto: Fanuc é secundário (PLANO, decisão 4) |
 | **Unidades só em mm** (G20/G70 polegada dão alarme) | — | Raro em curso técnico; baixa prioridade |
@@ -54,8 +54,9 @@ O planejamento geral está em [PLANO.md](PLANO.md).
   e distância entre dois pontos); ainda não há tabela de cotas nem medição de ângulos e raios.
 - **Desenho técnico** (`shared/drawing.js`): ainda **sem cotas**. O contorno vem da peça simulada
   (amostras a cada ~0,05 mm), simplificado em retas: arcos viram vários segmentos curtos (sem raio
-  identificado) e as medidas herdam a resolução da simulação. A rosca aparece pelo fundo do filete,
-  sem a convenção da norma. A escolha da vista lateral é fixa (direita, à esquerda da frontal). Linhas
+  identificado) e as medidas herdam a resolução da simulação. A rosca sai na representação
+  convencional (crista larga, fundo estreito, limite e arco de 3/4 na lateral), ainda sem a designação
+  (ex.: M20×1,5), que entra com as cotas; rosca interna só aparece na metade em corte. A escolha da vista lateral é fixa (direita, à esquerda da frontal). Linhas
   ocultas não aparecem na vista frontal (convenção do meio corte); na peça maciça, só o contorno externo.
 - A torre é um bloco que acompanha a ferramenta ativa; não gira na troca e não mostra as outras ferramentas montadas.
 - A posição da torre (atrás, em cima, na frente) e o material do tarugo são só aparência: o corte, os tempos e as cotas não mudam com o material.

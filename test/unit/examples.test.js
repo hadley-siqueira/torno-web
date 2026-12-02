@@ -152,6 +152,19 @@ const DIMENSIONS = {
     // a 2ª entrada guarda a crista de antes da 1ª (senão a rosca some na imagem)
     assert.ok(p.threads.every((t) => t.before[Math.round((-10 - t.zLeft) / t.h)] > 11.9), 'crista Ø24 nas duas hélices');
   },
+  '14_zero_face_esquerda.mpf': ({ parts, stock, parsed }) => {
+    // zero na face esquerda (G58): bruto pelo WORKPIECE com ZA = 52, a peça fica de Z0 a Z50
+    assert.equal(stock.faceZ, 52);
+    assert.deepEqual(parsed.warnings, []);
+    assert.equal(parts.length, 1);
+    const p = parts[0];
+    near(partLength(p), 50, 'comprimento', 0.15);
+    near(partDiameterAt(p, 1).d, 36, 'D36 junto do corte em Z0');
+    near(partDiameterAt(p, 30).d, 28, 'D28');
+    near(partDiameterAt(p, 45).d, 20, 'D20 na ponta');
+    near(partDiameterAt(p, 49.8).d, 18.4, 'chanfro 1x45 da face direita', 0.15);
+    near(partDiameterAt(p, 39).d, 2 * (12 - Math.sqrt(3)), 'R2 no pé do D20', 0.1);
+  },
   '13_eixo_conico_avaliacao.mpf': ({ parts }) => {
     // no faceamento com a pastilha 35 um conezinho se solta no centro: é cavaco, não peça
     assert.equal(parts.length, 1, 'só a peça cortada em Z-150');

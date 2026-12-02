@@ -64,10 +64,62 @@ test('programa real do aluno roda: WORKPIECE define a peça e avança-se com avi
   assert.equal(stock.hasMaterialAt(0.5), false, 'faceado em Z0');
 });
 
-test('chanfro/arredondamento/ângulo ignorados geram aviso (não somem calados)', () => {
-  const p = parseProgram('G18 G90 G95\nT1 D1\nG97 S800 M4\nG0 X20 Z2\nG1 Z0 F0.2\nX15 CHR=1.0\nZ-20 RND=1\nX18 Z-28.6 ANG=200\nM2');
-  assert.deepEqual(codes(p), ['W_CONTOUR_IGNORED', 'W_CONTOUR_IGNORED', 'W_CONTOUR_IGNORED']);
-  assert.deepEqual(p.warnings.map((w) => w.params.k), ['CHR', 'RND', 'ANG']);
+test('ANG= com os dois eixos e FRC= ainda são ignorados com aviso (não somem calados)', () => {
+  const p = parseProgram('G18 G90 G95\nT1 D1\nG97 S800 M4\nG0 X20 Z2\nG1 Z0 F0.2\nX15 CHR=1.0 FRC=0.1\nZ-20\nX18 Z-28.6 ANG=200\nM2');
+  assert.deepEqual(codes(p), ['W_CONTOUR_IGNORED', 'W_CONTOUR_IGNORED']);
+  assert.deepEqual(p.warnings.map((w) => w.params.k), ['FRC', 'ANG']);
+});
+
+// pontos (z, raio) dos movimentos de avanço, arredondados
+const feedPts = (p) =>
+  p.events.filter((e) => e.type === 'feed').flatMap((e) => e.pts.map(([z, r]) => [Number(z.toFixed(3)) + 0, Number(r.toFixed(3)) + 0]));
+const has = (pts, z, r, msg) => assert.ok(pts.some(([a, b]) => Math.abs(a - z) < 1e-3 && Math.abs(b - r) < 1e-3), `${msg}: (${z}, ${r})`);
+const HEAD = 'G18 G90 G95\nT1 D1\nG97 S800 M4\nG0 X20 Z2\nG1 Z0 F0.2\n';
+
+test('CHR/CHF/RND entre duas retas G1 fora de ciclo: o canto é executado', () => {
+  const p = parseProgram(HEAD + 'X15 CHR=1\nZ-20 RND=2\nX30 CHF=1.41421356\nZ-40\nM2');
+  assert.deepEqual(codes(p), []);
+  const pts = feedPts(p);
+  has(pts, 0, 8.5, 'CHR=1: começa 1 mm antes do canto');
+  has(pts, -1, 7.5, 'CHR=1: termina 1 mm depois');
+  assert.ok(!pts.some(([z, r]) => z === 0 && r === 7.5), 'canto vivo não existe mais');
+  has(pts, -18, 7.5, 'RND=2: tangente na reta Z');
+  has(pts, -20, 9.5, 'RND=2: tangente na face');
+  const mid = [-18 - Math.SQRT2, 9.5 - Math.SQRT2]; // meio do arco (centro em Z-18, raio 9,5)
+  assert.ok(pts.some(([z, r]) => Math.hypot(z - mid[0], r - mid[1]) < 0.05), 'arco do RND');
+  has(pts, -20, 14, 'CHF: hipotenusa 1,414 = 1 mm em cada reta');
+  has(pts, -21, 15, 'CHF: fim do chanfro');
+  // o chanfro pertence ao bloco que tem o CHR (linha 5), a reta seguinte começa depois dele
+  const ev = p.events.filter((e) => e.type === 'feed');
+  assert.deepEqual(ev.map((e) => e.line), [4, 5, 6, 7, 8]);
+  assert.deepEqual(ev[2].pts[0].slice(0, 2).map((v) => Number(v.toFixed(3)) + 0), [-1, 7.5]);
+});
+
+test('RNDM= arredonda todos os cantos até RNDM=0', () => {
+  const p = parseProgram(HEAD + 'RNDM=1\nX15\nZ-20\nX30 RNDM=0\nZ-40\nM2');
+  assert.deepEqual(codes(p), []);
+  const pts = feedPts(p);
+  has(pts, -1, 7.5, 'canto da face com Ø15 arredondado');
+  has(pts, -19, 7.5, 'canto do Ø15 com a face arredondado');
+  has(pts, -20, 15, 'depois de RNDM=0 o canto é vivo');
+});
+
+test('canto sem reta G1 seguinte: aviso e canto vivo; canto grande demais: alarme', () => {
+  const p = parseProgram(HEAD + 'X15 CHR=1\nG0 X40\nM2');
+  assert.deepEqual(codes(p), ['W_CORNER_NO_NEXT']);
+  assert.equal(p.warnings[0].line, 5);
+  has(feedPts(p), 0, 7.5, 'reta até o canto');
+  const a = parseProgram(HEAD + 'X15 CHR=1\nG2 Z-5 X25 CR=5\nM2');
+  assert.deepEqual(codes(a), ['W_CORNER_ARC']);
+  const g0 = parseProgram(HEAD + 'G0 X15 CHR=1\nG1 Z-5\nM2');
+  assert.deepEqual(codes(g0), ['W_CORNER_G1']);
+  const big = parseProgram(HEAD + 'X15 CHR=3\nZ-20\nM2');
+  assert.equal(big.alarm.code, 'E_CORNER_TOO_BIG');
+  assert.equal(big.alarm.line, 5);
+  // sem avanço o alarme sai no próprio bloco, mesmo com a reta adiada
+  const nof = parseProgram('G18 G90 G95\nT1 D1\nG97 S800 M4\nG0 X20 Z2\nG1 X15 CHR=1\nZ-20\nM2');
+  assert.equal(nof.alarm.code, 'E_NO_FEED');
+  assert.equal(nof.alarm.line, 4);
 });
 
 test('ANG= numa reta com um só eixo: o comando calcula o outro', () => {
@@ -129,4 +181,13 @@ test('exercício 1 da apostila: corte com o bedame pelo canto esquerdo (D1) ou d
   // com a torre padrão do TornoWeb (T2 = acabamento) o mesmo programa colide
   const { result } = runProgram(EX1('T2 D1\nN140 G0 X52 Z-133'));
   assert.equal(result.status, 'alarm');
+});
+
+test('G58 (zero na face esquerda) com o bruto no lugar do zero à direita: aviso uma vez', () => {
+  const code = 'G18 G58 G71 G90 G96\nG0 X200 Z200\nT1 D1\nS200 M4\nG58\nG0 X42 Z52\nM2';
+  const p = parseProgram(code, { stockFaceZ: 1 });
+  assert.deepEqual(codes(p), ['W_G58_FACE']);
+  assert.equal(p.warnings[0].params.face, 1);
+  assert.deepEqual(codes(parseProgram(code, { stockFaceZ: 52 })), []);
+  assert.deepEqual(codes(parseProgram(code)), [], 'sem saber o bruto, não avisa');
 });
