@@ -32,7 +32,7 @@ G1 Z-29.5
 G1 X38
 G0 Z2
 G0 X31
-G1 Z-29.5
+G1 Z-28.5             ; para antes do raio R3 (em Z-29.5 cortaria dentro dele)
 G1 X34
 G0 X150 Z100
 

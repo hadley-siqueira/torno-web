@@ -52,11 +52,16 @@ O planejamento geral está em [PLANO.md](PLANO.md).
   SINUMERIK Operate: duas janelas lado a lado, espaço de máquina, registro simultâneo com a máquina,
   ampliação por região. A medição na vista é feita pelas réguas da vista Lateral (Z, Ø externo/interno
   e distância entre dois pontos); ainda não há tabela de cotas nem medição de ângulos e raios.
-- **Desenho técnico** (`shared/drawing.js`): ainda **sem cotas**. O contorno vem da peça simulada
-  (amostras a cada ~0,05 mm), simplificado em retas: arcos viram vários segmentos curtos (sem raio
-  identificado) e as medidas herdam a resolução da simulação. A rosca sai na representação
-  convencional (crista larga, fundo estreito, limite e arco de 3/4 na lateral), ainda sem a designação
-  (ex.: M20×1,5), que entra com as cotas; rosca interna só aparece na metade em corte. A escolha da vista lateral é fixa (direita, à esquerda da frontal). Linhas
+- **Desenho técnico** (`shared/drawing.js`, `shared/dimensions.js`): o contorno e as **cotas
+  automáticas** vêm da peça simulada (amostras a cada ~0,05 mm), não do programa: as cotas saem ao
+  décimo de milímetro e mostram a peça como ficou (sem G41/G42 um chanfro pode sair 0,7×45° em vez de
+  1×45°; o desbaste que corta dentro de um raio aparece no desenho). Estilo fixo: diâmetros dentro da
+  vista, comprimentos embaixo (em cadeia com total, ou em paralelo a partir da face direita),
+  profundidades do furo em cima e chamadas para chanfros, raios e ângulos de cone; sem tolerâncias,
+  rugosidade nem escolha manual da posição das cotas; em peças pequenas e cheias de detalhes o texto
+  pode encostar nas arestas. A rosca sai na representação convencional (crista larga, fundo estreito,
+  limite e arco de 3/4 na lateral) com a designação (M20, M20×1,5, M24×Ph4P2); rosca interna só aparece
+  na metade em corte. A escolha da vista lateral é fixa (direita, à esquerda da frontal). Linhas
   ocultas não aparecem na vista frontal (convenção do meio corte); na peça maciça, só o contorno externo.
 - A torre é um bloco que acompanha a ferramenta ativa; não gira na troca e não mostra as outras ferramentas montadas.
 - A posição da torre (atrás, em cima, na frente) e o material do tarugo são só aparência: o corte, os tempos e as cotas não mudam com o material.

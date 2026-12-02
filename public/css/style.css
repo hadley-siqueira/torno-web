@@ -309,7 +309,7 @@ dialog.setup-dlg.wide { width: min(980px, calc(100vw - 32px)); }
   width: min(100%, calc((100vh - 280px) * 297 / 210)); margin: 0 auto 12px;
 }
 .drawing-preview svg { display: block; width: 100%; height: 100%; }
-.drawing-fields input {
+.drawing-fields input, .drawing-fields select {
   background: var(--panel2); color: var(--text); border: 1px solid var(--line);
   border-radius: 4px; padding: 5px 8px; font: inherit;
 }

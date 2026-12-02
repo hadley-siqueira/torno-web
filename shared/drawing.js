@@ -7,10 +7,15 @@
 //  - roscas na representação convencional (NBR 8404 / ISO 6410): crista em linha larga,
 //    fundo do filete em linha estreita, limite da rosca em linha larga e, na vista lateral,
 //    o fundo como arco estreito de 3/4 de volta.
-// O PDF é a impressão do navegador (public/js/main.js). Ainda sem cotas.
+//  - cotas automáticas (elementos reconhecidos em shared/dimensions.js): diâmetros dentro da
+//    vista, comprimentos embaixo (em cadeia + total, ou em paralelo da face direita),
+//    profundidades do furo em cima, chamadas para chanfros, raios e cones.
+// O PDF é a impressão do navegador (public/js/main.js).
 //
 // O perfil vem do modelo da peça: raio externo r e raio do furo ri a cada amostra em z
 // (StockModel na placa ou a peça separada { z[], r[], ri[] } de stock.separate()).
+
+import { recognize, threadLabel, fmtDim } from './dimensions.js';
 
 const GONE = 0.02; // mesma espessura mínima de shared/stock-model.js
 const JUMP = 0.3; // salto de raio entre duas amostras que vira face (degrau)
@@ -72,23 +77,29 @@ export function profileOf(src) {
     rootO.push(thO ? ro : NaN);
     rootI.push(thI ? rin : NaN);
   }
-  // as faces das pontas ficam entre a última amostra com material e a vizinha vazia
-  // (como em shared/measure.js), arredondadas ao passo de 0,05 mm do modelo
+  // as faces das pontas ficam entre a última amostra com material e a vizinha vazia: o meio
+  // do intervalo (erro de até meio passo; as cotas arredondam ao décimo). A peça separada
+  // começa logo depois do corte; só a ponta do bruto preso na placa (amostra 0) fica onde está
   if (z.length > 1) {
     const h = (z[z.length - 1] - z[0]) / (z.length - 1);
-    const snap = (v) => Math.round(v / 0.05) * 0.05 + 0;
-    z[0] = snap(z[0] - h / 2);
-    z[z.length - 1] = snap(z[z.length - 1] + h / 2);
+    const separated = !!src.z;
+    if (a > 0 || separated) z[0] -= h / 2;
+    if (b < n - 1 || separated) z[z.length - 1] += h / 2;
   }
   const threads = (src.threads || []).map((t) => ({ kind: t.kind, lead: t.lead }));
   return { z, r, ri, rootO, rootI, threads };
 }
 
-// pontos (z, raio) de uma borda; saltos grandes viram face vertical no meio das amostras
+// pontos (z, raio) de uma borda; um salto grande e isolado vira face vertical no meio das
+// amostras. Saltos seguidos para o mesmo lado são uma superfície íngreme (arco perto da
+// face, cone fechado): ligam as amostras direto, senão viram uma escadinha de faces
 function edgePoints(z, v) {
   const pts = [];
+  const jump = (i) => (i > 0 && i < z.length ? v[i] - v[i - 1] : 0);
   for (let i = 0; i < z.length; i++) {
-    if (i > 0 && Math.abs(v[i] - v[i - 1]) > JUMP) {
+    const j = jump(i);
+    const steep = (k) => Math.abs(jump(k)) > JUMP && Math.sign(jump(k)) === Math.sign(j);
+    if (i > 0 && Math.abs(j) > JUMP && !steep(i - 1) && !steep(i + 1)) {
       const zm = (z[i - 1] + z[i]) / 2;
       pts.push([zm, v[i - 1]], [zm, v[i]]);
     } else pts.push([z[i], v[i]]);
@@ -287,6 +298,171 @@ export function threadFeatures(profile) {
   return out;
 }
 
+// ---------------------------------------------------------------- cotas
+
+const LEV = 7; // distância entre "andares" de cotas (papel, mm)
+const LEAD = 10; // altura das chamadas acima da peça
+const ARROW = 2.5; // seta: comprimento e meia-largura (NBR 10126: ~3:1)
+const ARROW_W = 0.75;
+const textW = (t) => t.length * 1.75; // largura aproximada do texto de 3 mm
+
+/**
+ * Cotas de comprimento a partir das posições Z: em cadeia (degrau a degrau, mais o total
+ * num andar abaixo) ou em paralelo (todas a partir da face direita, Z0 do programa).
+ * [{ a, b, level }] em mm da peça.
+ */
+export function lengthDims(keys, z0, z1, style = 'chain') {
+  const k = keys.filter((z) => z >= z0 - 1e-6 && z <= z1 + 1e-6);
+  if (k.length < 2) return [];
+  if (style === 'parallel') {
+    return k
+      .slice(0, -1)
+      .sort((p, q) => q - p)
+      .map((a, i) => ({ a, b: z1, level: i }));
+  }
+  const chain = [];
+  for (let i = 0; i < k.length - 1; i++) chain.push({ a: k[i], b: k[i + 1], level: 0 });
+  if (chain.length > 1) chain.push({ a: z0, b: z1, level: 1 });
+  return chain;
+}
+
+/** Maior raio da borda (r ou ri) perto de z (±0,15): de onde sai a linha de chamada. */
+function outlineAt(profile, z, key) {
+  const { z: zs } = profile;
+  let best = 0;
+  for (let i = 0; i < zs.length; i++) {
+    if (Math.abs(zs[i] - z) <= 0.15) best = Math.max(best, profile[key][i]);
+  }
+  return best;
+}
+
+function chamferText(el, dec) {
+  // ângulos de chanfro usuais (30°, 45°, 60°) quando a diferença é pequena
+  const std = [30, 45, 60].find((x) => Math.abs(x - el.angle) <= 4);
+  const a = std ?? Math.round(el.angle);
+  const sz = Math.abs(Math.round(el.size * 2) / 2 - el.size) <= 0.1 ? Math.round(el.size * 2) / 2 : el.size;
+  return `${fmtDim(sz, dec)}×${a}°`;
+}
+
+// primitivas de cota em coordenadas do papel
+function makeDim(add) {
+  const arrow = (x, y, dx, dy) => {
+    // ponta em (x, y), apontando na direção (dx, dy)
+    const bx = x - dx * ARROW;
+    const by = y - dy * ARROW;
+    add(`<path class="arrow" d="M${f2(x)} ${f2(y)} L${f2(bx - dy * ARROW_W)} ${f2(by + dx * ARROW_W)} L${f2(bx + dy * ARROW_W)} ${f2(by - dx * ARROW_W)} Z"/>`);
+  };
+  const line = (x1, y1, x2, y2) => add(`<path class="thin" d="M${f2(x1)} ${f2(y1)} L${f2(x2)} ${f2(y2)}"/>`);
+  const text = (x, y, t, rot = 0, anchor = 'middle') =>
+    add(`<text class="dim" x="${f2(x)}" y="${f2(y)}" text-anchor="${anchor}"${rot ? ` transform="rotate(${rot} ${f2(x)} ${f2(y)})"` : ''}>${esc(t)}</text>`);
+  return {
+    /** Cota horizontal de xa a xb na altura y; linhas de chamada desde ya/yb (a borda da peça). */
+    h(xa, xb, y, t, ya, yb) {
+      const dirA = Math.sign(y - ya) || 1;
+      const dirB = Math.sign(y - yb) || 1;
+      line(xa, ya + dirA, xa, y + dirA * 1.5);
+      line(xb, yb + dirB, xb, y + dirB * 1.5);
+      const w = xb - xa;
+      if (w >= 2 * ARROW + 1.5) {
+        line(xa, y, xb, y);
+        arrow(xa, y, -1, 0);
+        arrow(xb, y, 1, 0);
+      } else {
+        // espaço curto: setas por fora
+        line(xa - ARROW - 2, y, xb + ARROW + 2, y);
+        arrow(xa, y, 1, 0);
+        arrow(xb, y, -1, 0);
+      }
+      if (textW(t) <= w - 1) text((xa + xb) / 2, y - 0.8, t);
+      else text((xa + xb) / 2, y - 4.2, t); // não cabe: sobe, para não encostar na vizinha
+    },
+    /** Diâmetro: linha vertical de y1 (cima) a y2 (baixo), setas nas bordas, texto deitado. */
+    v(x, y1, y2, t, right = false, yc = (y1 + y2) / 2) {
+      line(x, y1, x, y2);
+      arrow(x, y1, 0, -1);
+      arrow(x, y2, 0, 1);
+      text(right ? x + 3 : x - 0.8, yc, t, -90);
+    },
+    /** Meio diâmetro (furo em meio corte): seta na borda (y1), a linha passa do eixo até y2. */
+    half(x, y1, y2, t, right = false, yc = (y1 + Math.max(y2, y1 - 30)) / 2 + 2) {
+      line(x, y1, x, y2);
+      arrow(x, y1, 0, 1);
+      text(right ? x + 3 : x - 0.8, yc, t, -90);
+    },
+    /** Chamada: linha do ponto (px, py) até (tx, ty) e o texto em cima de um traço. */
+    leader(px, py, tx, ty, t) {
+      const w = textW(t) + 1;
+      const right = tx >= px;
+      line(px, py, tx, ty);
+      line(tx, ty, right ? tx + w : tx - w, ty);
+      add(`<circle class="arrow" cx="${f2(px)}" cy="${f2(py)}" r="0.45"/>`);
+      text(right ? tx + 0.5 : tx - w + 0.5, ty - 0.8, t, 0, 'start');
+    },
+  };
+}
+
+/**
+ * Cotas verticais (diâmetros): cada uma pode ficar em qualquer ponto do seu cilindro
+ * (xa…xb); as dos cilindros curtos escolhem primeiro e cada uma fica o mais longe possível
+ * das já postas (de preferência no meio). Texto do outro lado da linha se a vizinha da
+ * esquerda estiver perto.
+ */
+function placeVertical(list, dim) {
+  // cada cota ocupa a linha e um retângulo de texto (3 mm de largura) à esquerda ou à direita,
+  // que pode subir ou descer ao longo da linha
+  const boxes = (d, x, right, dy) => {
+    const yc = (d.y1 + Math.max(d.y2, d.y1 - 30)) / 2 + (d.half ? 2 : 0) + dy;
+    const half = textW(d.t) / 2 + 0.5;
+    return {
+      line: [x - 0.4, x + 0.4, Math.min(d.y1, d.y2), Math.max(d.y1, d.y2)],
+      text: right ? [x + 0.5, x + 3.3, yc - half, yc + half] : [x - 3.3, x - 0.5, yc - half, yc + half],
+      yc,
+    };
+  };
+  const hit = (a, b) => a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3];
+  const placed = [];
+  const order = [...list].sort((a, b) => Math.abs(a.xb - a.xa) - Math.abs(b.xb - b.xa));
+  for (const d of order) {
+    const lo = Math.min(d.xa, d.xb) + 1.2;
+    const hi = Math.max(d.xa, d.xb) - 1.2;
+    const mid = (d.xa + d.xb) / 2;
+    const cands = hi > lo ? Array.from({ length: 17 }, (_, k) => lo + ((hi - lo) * k) / 16) : [mid];
+    const L = Math.abs(d.y2 - d.y1);
+    const room = Math.max(0, L / 2 - textW(d.t) / 2 - 3);
+    const shifts = [0, room * 0.5, -room * 0.5, room, -room];
+    let best = null;
+    for (const x of cands) {
+      for (const right of [false, true]) {
+        for (const dy of shifts) {
+          const b = boxes(d, x, right, dy);
+          const hits = placed.filter((p) => hit(b.text, p.box.text) || hit(b.text, p.box.line) || hit(p.box.text, b.line)).length;
+          const gap = placed.length ? Math.min(...placed.map((p) => Math.abs(p.x - x))) : 50;
+          // menos sobreposições; longe das outras (até 8 mm); perto do meio; texto à esquerda e centrado
+          const score = -hits * 100 + Math.min(gap, 8) - Math.abs(x - mid) * 0.05 - (right ? 0.5 : 0) - Math.abs(dy) * 0.02;
+          if (!best || score > best.score) best = { x, right, dy, score, box: b };
+        }
+      }
+    }
+    placed.push({ ...d, ...best });
+  }
+  for (const d of placed) {
+    if (d.half) dim.half(d.x, d.y1, d.y2, d.t, d.right, d.box.yc);
+    else dim.v(d.x, d.y1, d.y2, d.t, d.right, d.box.yc);
+  }
+}
+
+/** Chamadas acima da peça, numa linha y, empurradas para não se sobreporem. */
+function placeCallouts(list, y, dim) {
+  list.sort((a, b) => a.x - b.x);
+  let lastEnd = -Infinity;
+  for (const co of list) {
+    const w = textW(co.text) + 1.5;
+    let tx = Math.max(co.x + 3, lastEnd + 1.5);
+    dim.leader(co.x, co.y, tx, y, co.text);
+    lastEnd = tx + w;
+  }
+}
+
 // ---------------------------------------------------------------- folha
 
 export const SHEET = { w: 297, h: 210 }; // A4 deitada (mm)
@@ -294,14 +470,18 @@ const FRAME = { x0: 25, y0: 10, x1: 287, y1: 200 }; // margem: 25 mm à esquerda
 const TB = { w: 130, h: 34 }; // carimbo
 const SCALES = [10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05]; // escalas normalizadas (NBR 8196)
 const GAP = 22; // entre a vista frontal e a lateral (papel)
-const PAD = 16; // folga em volta das vistas (lugar das cotas)
+const PAD = 16; // folga em cima e embaixo das vistas sem cotas
+const SIDE_PAD = 10; // folga dos lados (as cotas ficam em cima e embaixo)
 
 export const scaleLabel = (s) => (s >= 1 ? `${s}:1` : `1:${Math.round(1 / s)}`);
 
-/** Maior escala normalizada em que as duas vistas cabem na área livre. */
-export function chooseScale(length, diameter, area) {
+/**
+ * Maior escala normalizada em que as duas vistas cabem na área livre. extra: espaço das
+ * cotas em cima e embaixo da vista frontal (papel, mm); sem ele, PAD dos dois lados.
+ */
+export function chooseScale(length, diameter, area, extra = { top: PAD, bottom: PAD }) {
   for (const s of SCALES) {
-    if (length * s + diameter * s + GAP + 2 * PAD <= area.w && diameter * s + 2 * PAD <= area.h) return s;
+    if (length * s + diameter * s + GAP + 2 * SIDE_PAD <= area.w && diameter * s + extra.top + extra.bottom <= area.h) return s;
   }
   return SCALES[SCALES.length - 1];
 }
@@ -322,7 +502,9 @@ const STYLE = `
   .lbl { font-size: 2.2px; }
   .val { font-size: 3.2px; }
   .title { font-size: 5px; font-weight: bold; }
-  .note { font-size: 2.2px; }`;
+  .note { font-size: 2.2px; }
+  .dim { font-size: 3px; }
+  .arrow { fill: #000; stroke: none; }`;
 
 /** Símbolo do 1º diedro: círculos à esquerda, tronco de cone à direita com a base maior junto deles. */
 function firstAngleSymbol(x, y) {
@@ -350,14 +532,24 @@ export function drawingSheet(part, meta, tr) {
   const c = partContour(profile);
   const area = { x0: FRAME.x0, y0: FRAME.y0, w: FRAME.x1 - FRAME.x0, h: FRAME.y1 - TB.h - FRAME.y0 };
   const D = 2 * c.rMax;
-  const s = chooseScale(c.length, D, area);
+  const threads = threadFeatures(profile);
+  // cotas: elementos reconhecidos num contorno mais fiel (tolerância menor) e o espaço que
+  // elas pedem em cima (profundidades do furo, chamadas) e embaixo (comprimentos)
+  const style = meta.dims || 'chain';
+  const rec = style === 'none' ? null : recognize(partContour(profile, 0.005), threads, profile.threads);
+  const lenDims = rec ? lengthDims(rec.keys, rec.z0, rec.z1, style) : [];
+  const depthDims = rec ? rec.innerKeys.map((z) => ({ a: z, b: rec.z1, level: 0 })).sort((p, q) => q.a - p.a) : [];
+  depthDims.forEach((d, i) => (d.level = i));
+  const nBottom = lenDims.reduce((m, d) => Math.max(m, d.level + 1), 0);
+  const extra = rec ? { top: LEAD + 4 + LEV * depthDims.length, bottom: 6 + LEV * nBottom } : { top: PAD, bottom: PAD };
+  const s = chooseScale(c.length, D, area, extra);
   const circles = sideCircles(profile, c, 0.3 / s); // menos de 0,3 mm no papel: um círculo só
 
   // posição das vistas (centradas na área livre): lateral à esquerda, frontal à direita
   const groupW = (c.length + D) * s + GAP;
   const sideCx = area.x0 + (area.w - groupW) / 2 + c.rMax * s;
   const fx0 = sideCx + c.rMax * s + GAP; // face esquerda da peça na vista frontal
-  const cy = area.y0 + area.h / 2; // linha de centro
+  const cy = area.y0 + extra.top + (area.h - extra.top - extra.bottom) / 2; // linha de centro
   const X = (z) => fx0 + (z - c.z0) * s;
   const Yu = (rad) => cy - rad * s; // metade de cima
   const Yd = (rad) => cy + rad * s; // metade de baixo
@@ -389,7 +581,6 @@ export function drawingSheet(part, meta, tr) {
   }
 
   // ---- roscas (representação convencional)
-  const threads = threadFeatures(profile);
   for (const th of threads) {
     if (th.kind === 'ext') {
       // fundo do filete: linha estreita nas duas metades (na metade cortada também)
@@ -419,6 +610,81 @@ export function drawingSheet(part, meta, tr) {
     const R = th.rootR * s;
     const cls = coveredFromRight(profile, th.z1, th.rootR) ? 'hidden' : 'thin';
     add(`<path class="${cls}" d="M${f2(sideCx + R)} ${f2(cy)} A${f2(R)} ${f2(R)} 0 1 1 ${f2(sideCx)} ${f2(cy - R)}"/>`);
+  }
+
+  // ---- cotas
+  if (rec) {
+    const dec = tr('dw_dec');
+    const v = (x) => fmtDim(x, dec);
+    const dim = makeDim(add);
+    const rOut = (z) => outlineAt(profile, z, 'r');
+    const rIn = (z) => outlineAt(profile, z, 'ri');
+    const partTop = Yu(c.rMax);
+    const partBottom = Yd(c.rMax);
+
+    // comprimentos embaixo (cadeia + total, ou paralelas a partir da face direita)
+    for (const d of lenDims) {
+      const y = partBottom + 6 + LEV * d.level;
+      dim.h(X(d.a), X(d.b), y, v(d.b - d.a), Yd(rOut(d.a)), Yd(rOut(d.b)));
+    }
+    // profundidades do furo em cima, a partir da face direita
+    for (const d of depthDims) {
+      const y = partTop - LEAD - 4 - LEV * d.level;
+      dim.h(X(d.a), X(d.b), y, v(d.b - d.a), Yu(rOut(d.a)), Yu(rOut(d.b)));
+    }
+
+    // diâmetros externos: cota vertical no meio de cada cilindro (rosca: designação)
+    const label = (el) => {
+      const t = rec.threads.find((q) => q.kind === 'ext' && el.a[0] >= q.z0 - 0.5 && el.b[0] <= q.z1 + 0.5 && Math.abs(2 * el.r - q.major) < 0.1);
+      return t ? threadLabel(t.major, t.lead, t.starts, dec) : `Ø${v(2 * el.r)}`;
+    };
+    const cyls = rec.outer.filter((el) => el.type === 'cyl' && el.b[0] - el.a[0] > 0.5);
+    const vdims = cyls.map((el) => ({ xa: X(el.a[0]), xb: X(el.b[0]), y1: Yu(el.r), y2: Yd(el.r), t: label(el) }));
+    // pontas de cone sem cilindro do mesmo Ø encostado: Ø na ponta
+    rec.outer.forEach((el, i) => {
+      if (el.type !== 'cone') return;
+      for (const [p, nb] of [[el.a, rec.outer[i - 1]], [el.b, rec.outer[i + 1]]]) {
+        // cilindro do mesmo Ø encostado (o raio da ponta afasta a ponta medida em até ~0,3)
+        if (nb?.type === 'cyl' && Math.abs(nb.r - p[1]) < 0.3) continue;
+        if (cyls.some((q) => Math.abs(q.r - p[1]) < 0.3 && p[0] >= q.a[0] - 1 && p[0] <= q.b[0] + 1)) continue;
+        vdims.push({ xa: X(p[0]), xb: X(p[0]), y1: Yu(p[1]), y2: Yd(p[1]), t: `Ø${v(2 * p[1])}` });
+      }
+    });
+    // furo: Ø pela metade (seta na borda do furo, a linha passa do eixo), rosca interna
+    for (const el of rec.inner) {
+      if (el.type !== 'cyl' || el.r < 0.05 || el.b[0] - el.a[0] < 0.5) continue;
+      const t = rec.threads.find((q) => q.kind === 'int' && el.a[0] >= q.z0 - 0.5 && el.b[0] <= q.z1 + 0.5);
+      const text = t ? threadLabel(t.major, t.lead, t.starts, dec) : `Ø${v(2 * el.r)}`;
+      vdims.push({ xa: X(el.a[0]), xb: X(el.b[0]), y1: Yd(el.r), y2: cy - 3, t: text, half: true });
+    }
+    placeVertical(vdims, dim);
+
+    // chanfros, raios e ângulo dos cones: chamadas para cima da vista
+    const callouts = [];
+    for (const el of rec.outer) {
+      const mid = el.pts ? el.pts[Math.floor(el.pts.length / 2)] : [(el.a[0] + el.b[0]) / 2, (el.a[1] + el.b[1]) / 2];
+      if (el.type === 'chamfer') callouts.push({ x: X(mid[0]), y: Yu(mid[1]), text: chamferText(el, dec) });
+      else if (el.type === 'arc') callouts.push({ x: X(mid[0]), y: Yu(mid[1]), text: `R${v(el.R)}` });
+      else if (el.type === 'cone') {
+        // ângulo do cone com o eixo (metade do ângulo de abertura), como no ANG= do programa
+        const a = Math.abs(el.angle - Math.round(el.angle)) <= 0.5 ? Math.round(el.angle) : Math.round(el.angle * 10) / 10;
+        callouts.push({ x: X(mid[0]), y: Yu(mid[1]), text: `${String(a).replace('.', dec)}°` });
+      }
+    }
+    placeCallouts(callouts, partTop - LEAD + 2, dim);
+
+    const inCallouts = [];
+    for (const el of rec.inner) {
+      if (el.type !== 'chamfer' && el.type !== 'arc') continue;
+      const mid = el.pts ? el.pts[Math.floor(el.pts.length / 2)] : [(el.a[0] + el.b[0]) / 2, (el.a[1] + el.b[1]) / 2];
+      inCallouts.push({ x: X(mid[0]), y: Yd(mid[1]), text: el.type === 'chamfer' ? chamferText(el, dec) : `R${v(el.R)}` });
+    }
+    // chamadas do furo descem para fora da peça, à direita da face
+    for (const [k, co] of inCallouts.entries()) {
+      const tx = X(c.z1) + 6 + 0;
+      const ty = Yd(rIn(c.z1)) + 4 + k * 5;
+      dim.leader(co.x, co.y, tx, ty, co.text);
+    }
   }
 
   // ---- margem e carimbo
@@ -459,5 +725,5 @@ export function drawingSheet(part, meta, tr) {
     `<rect width="${SHEET.w}" height="${SHEET.h}" fill="#fff"/>` +
     out.join('') +
     `</svg>`;
-  return { svg, scale: s, contour: c, circles, threads };
+  return { svg, scale: s, contour: c, circles, threads, dims: rec && { lengths: lenDims, depths: depthDims, rec } };
 }

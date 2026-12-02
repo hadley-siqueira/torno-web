@@ -370,11 +370,21 @@ para o aluno ver no papel o que o programa dele produziu.
 - **Fase A – Contorno técnico 2D:** vista frontal com **meio corte** (metade de cima em vista,
       metade de baixo cortada e hachurada, mostrando o furo), linha de centro (traço-ponto), arestas
       visíveis e ocultas; contorno convertido em retas e arcos e ajustado às coordenadas do programa.
-- [ ] **Fase B – Reconhecimento dos elementos:** diâmetros de cada degrau, comprimentos e faces;
+- [x] **Fase B** (2026-12-01, `shared/dimensions.js`): cilindros, faces, chanfros (também de canto
+      de dentro), cones (ângulo com o eixo), raios (ajuste por mínimos quadrados, com dois raios
+      tangentes separados no ponto certo), furos, fundo de furo cego e roscas com a designação; o
+      raio da ponta da ferramenta e a rebarba do corte não viram cota. Medidas ao décimo, da peça
+      simulada (não do programa). Texto original:
+- **Fase B – Reconhecimento dos elementos:** diâmetros de cada degrau, comprimentos e faces;
       chanfro (`1×45°`), cone com ângulo, raio (`R5`), canal (largura × profundidade), furo e rebaixo
       interno, profundidade da broca; rosca a partir do G33 (`M20×1,5`), desenhada pela convenção da
       norma (linha fina no fundo do filete).
-- [ ] **Fase C – Cotagem automática:** diâmetros com `Ø`, comprimentos a partir de uma face de
+- [x] **Fase C** (2026-12-01): diâmetros dentro da vista (cada um no ponto do cilindro mais longe
+      das outras cotas; texto troca de lado ou desliza na linha para não sobrepor), meio diâmetro nos
+      furos, comprimentos embaixo **em cadeia + total** ou **em paralelo** a partir da face direita
+      (escolha na janela do Desenho), profundidades do furo em cima, chamadas para chanfros, raios e
+      cones; a escala reserva o espaço das cotas. Falta: tolerâncias e a fase E. Texto original:
+- **Fase C – Cotagem automática:** diâmetros com `Ø`, comprimentos a partir de uma face de
       referência; opção do professor entre **cotas em paralelo** (todas da mesma face) e **em cadeia**;
       ângulos, raios e roscas; cotas distribuídas em "andares" para não se sobreporem. Começar com um
       estilo simples e fixo e refinar.

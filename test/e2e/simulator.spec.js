@@ -234,6 +234,14 @@ test('desenho técnico da peça pronta: folha A4, carimbo e download do SVG', as
   await expect(svg.locator('.hatch')).toHaveCount(1); // bucha: meio corte com hachura
   await expect(svg).toContainText('05_bucha.mpf');
   await expect(svg).toContainText('2:1');
+  // cotas automáticas: em cadeia (padrão), em paralelo ou sem cotas
+  await expect(svg).toContainText('Ø46');
+  await expect(svg).toContainText('Ø24');
+  await expect(svg.locator('text.dim', { hasText: /^40$/ })).toHaveCount(1);
+  await page.selectOption('#drawingDims', 'none');
+  await expect(svg.locator('text.dim')).toHaveCount(0);
+  await page.selectOption('#drawingDims', 'chain');
+  await expect(svg).toContainText('Ø46');
   // nome no carimbo atualiza a folha
   await page.fill('#drawingTurma', 'Mecânica 3A');
   await expect(svg).toContainText('Mecânica 3A');

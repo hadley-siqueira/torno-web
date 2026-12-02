@@ -714,6 +714,7 @@ function drawingMeta() {
     program: app.doc.name || '',
     student: $('drawingStudent').value.trim(),
     turma: $('drawingTurma').value.trim(),
+    dims: $('drawingDims').value,
     date: new Date().toLocaleDateString(app.lang === 'pt' ? 'pt-BR' : 'en-GB'),
     material: mat[app.lang] || mat.pt,
     stock: st ? `Ø${fmtNum(st.diameter)}${st.bore ? `/${fmtNum(st.bore)}` : ''} × ${fmtNum(st.length + (st.clamp ?? 25))}` : '',
@@ -730,6 +731,7 @@ function renderDrawing() {
 function openDrawing() {
   if (!$('drawingStudent').value) $('drawingStudent').value = store.get('drawingStudent') ?? app.user?.name ?? '';
   if (!$('drawingTurma').value) $('drawingTurma').value = store.get('drawingTurma') ?? '';
+  $('drawingDims').value = store.get('drawingDims') ?? 'chain';
   if (!renderDrawing()) return msgKey('S_DRAWING_EMPTY', {}, 'warn');
   $('dlgDrawing').showModal();
 }
@@ -1020,6 +1022,10 @@ $('btnDrawing').onclick = openDrawing;
 $('drawingClose').onclick = () => $('dlgDrawing').close();
 $('drawingPrint').onclick = printDrawing;
 $('drawingSvg').onclick = downloadDrawingSvg;
+$('drawingDims').addEventListener('change', (e) => {
+  store.set('drawingDims', e.target.value);
+  renderDrawing();
+});
 for (const id of ['drawingStudent', 'drawingTurma']) {
   $(id).addEventListener('input', (e) => {
     store.set(id, e.target.value);
